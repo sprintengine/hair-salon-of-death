@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="A very silly 3D browser game about running a hair salon. Give people the haircut that they asked for, or don't." />
+    <title>Hair Salon of Death</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✂️</text></svg>" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="The hair salon"></canvas>
+    <div id="bubbles" aria-live="polite"></div>
+
+    <header id="hud" hidden>
+      <div class="rep">
+        <strong id="rep-title"></strong>
+        <div class="bar"><i id="rep-bar"></i></div>
+      </div>
+      <strong id="money"></strong>
+      <nav>
+        <button id="open-wall" class="chip"></button>
+        <button id="mute" class="chip" aria-label="Turn the sound off">🔊</button>
+      </nav>
+    </header>
+
+    <button id="start" class="big">Open the shop</button>
+    <p id="hint" hidden></p>
+
+    <div id="talk" class="actions" hidden>
+      <button id="call" class="big">Step into my chair</button>
+      <button id="not-yet" class="chip">Not yet</button>
+    </div>
+
+    <figure id="photo" hidden><canvas width="480" height="240" aria-label="A photo of the haircut that the customer wants, from the front and from behind"></canvas></figure>
+
+    <div id="cutting" hidden>
+      <button class="spin" data-spin="1" aria-label="Turn the chair left">⟲</button>
+      <button class="tool" data-tool="scissors" aria-label="Scissors">✂️</button>
+      <button class="tool" data-tool="trimmer" aria-label="Trimmer">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 6h3v6h3V6h3v6h4V6h3v6h3V6h3v11H13z" fill="#cfd8de"/><rect x="14" y="17" width="20" height="26" rx="8" fill="#2b2f45"/><rect x="21.5" y="22" width="5" height="10" rx="2.5" fill="#ffb52e"/></svg>
+      </button>
+      <button class="spin" data-spin="-1" aria-label="Turn the chair right">⟳</button>
+      <button id="done" class="big">Ta-da!</button>
+    </div>
+
+    <div id="result" role="status" hidden></div>
+
+    <dialog id="wall">
+      <button id="close-wall" class="chip" aria-label="Close">✕</button>
+      <h2>Wall of Victims</h2>
+      <div id="cards"></div>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
