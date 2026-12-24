@@ -165,7 +165,9 @@ test('friends see the shave, and so does somebody who comes in late', () => {
   const smooth = packBeard(PATCHES.map(() => false))
   b.ask({ t: 'shave', left: smooth })
   assert.ok(c.beard.every(Boolean), 'nobody else can touch him')
-  a.ask({ t: 'shave', left: smooth, nick: { at: [0.1, -0.1, 0.12], neck: false, deep: true } })
+  a.ask({ t: 'shave', left: smooth, nicks: [{ at: [0.1, -0.1, 0.12], neck: false, deep: true }] })
+  // The same cut arrives again after a lost connection, and still counts once.
+  a.ask({ t: 'shave', left: smooth, nicks: [{ at: [0.1, -0.1, 0.12], neck: false, deep: true }] })
   assert.equal(c.state, 'chair', 'a cheek does not kill anybody')
   assert.equal(b.last('shave').left, smooth)
   assert.equal(enter(room).last('shave').nicks.length, 1)
@@ -180,7 +182,7 @@ test('friends see the shave, and so does somebody who comes in late', () => {
 test('a cut throat ends the shave at once, and he still posts about it', () => {
   const { room, barbers: [a], c } = shaving(1)
   const before = room.rep
-  a.ask({ t: 'shave', left: 'nonsense', nick: { at: [0, -0.26, 0.07], neck: true, deep: true } })
+  a.ask({ t: 'shave', left: 'nonsense', nicks: [{ at: [0, -0.26, 0.07], neck: true, deep: true }] })
   assert.equal(c.state, 'reveal')
   a.ask({ t: 'done' })
   until(room, () => a.last('result'))

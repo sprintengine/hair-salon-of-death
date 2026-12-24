@@ -194,13 +194,15 @@ export class Room {
     return true
   }
 
-  /** Somebody has moved a razor, and it may have slipped. */
-  shave(c, { left, nick }, by) {
+  /** Somebody has moved a razor, and it may have slipped. They always send every cut. */
+  shave(c, { left, nicks }, by) {
     c.beard = unpackBeard(left, c.beard) ?? c.beard
-    const cut = c.nicks.length < MAX_NICKS || nick?.deep ? readNick(nick) : null
-    if (cut) c.nicks.push(cut)
+    for (const nick of Array.isArray(nicks) ? nicks.slice(c.nicks.length, MAX_NICKS + 1) : []) {
+      const cut = readNick(nick)
+      if (cut) c.nicks.push(cut)
+    }
     this.tellAll(beardOf(c), by)
-    if (!cut?.deep) return
+    if (!c.nicks.some((n) => n.deep)) return
     this.finish(c)
     c.left = GASP
     this.share()

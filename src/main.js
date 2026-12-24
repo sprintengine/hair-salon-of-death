@@ -386,6 +386,8 @@ function hear(message) {
     // Somebody who has just come in finds the old cuts already dry.
     const known = c.person.whiskers.nicks.length
     message.nicks.slice(known).forEach((n, i, all) => wound(c, n, i < all.length - 1))
+    // Whatever you did while the connection was down has not arrived yet.
+    if (c === mine() && (message.nicks.length < known || message.left !== packBeard(c.person.whiskers.left))) report(c)
   } else if (message.t === 'tool') {
     const s = stations[message.chair]
     s.tool.select(message.tool)
@@ -517,7 +519,7 @@ function finish() {
   const c = mine()
   if (mode !== 'cut' || !c) return
   orbit.tilt = 0.06
-  if (c.dirty && c.person.whiskers) report(c)
+  if (c.person.whiskers) report(c)
   link.ask({ t: 'done', hair: packHair(c.person.hair.lengths) })
 }
 
@@ -679,14 +681,15 @@ function spurt(c, dt) {
   clippings.drop([at, at, at], head.matrixWorld, BLOOD, throatAt)
 }
 
-/** Sends the beard, and a cut if there is a new one. */
-function report(c, nick) {
+/** Sends the beard and every cut, in case an earlier message was lost. */
+function report(c) {
   c.dirty = false
-  link.ask({ t: 'shave', left: packBeard(c.person.whiskers.left), nick })
+  link.ask({ t: 'shave', left: packBeard(c.person.whiskers.left), nicks: c.person.whiskers.nicks })
 }
 
 function useRazor(dt) {
   const c = mine()
+  if (c.dead) return
   const { person } = c
   const { tool, spin } = stations[shop.you]
   // A slow computer must not make a slow hand look fast.
@@ -744,7 +747,7 @@ function useRazor(dt) {
       stopCutting()
       if (deep || person.whiskers.nicks.length < MAX_NICKS) {
         wound(c, nick)
-        report(c, nick)
+        report(c)
       }
       // A cut throat ends the shave.
       if (deep) return
@@ -755,7 +758,7 @@ function useRazor(dt) {
   if (untilReport > 0) return
   untilReport = 0.12
   if (link.online) link.ask({ t: 'tool', tool: 'razor', at: place?.map((n) => Math.round(n * 1000) / 1000) ?? null, spin: Math.round(spin * 100) / 100, on: input.cutting })
-  if (c.dirty && c.person.whiskers) report(c)
+  if (c.dirty) report(c)
 }
 
 function useTool(dt) {
@@ -864,7 +867,11 @@ function customerUnderPointer() {
 }
 
 const canvas = renderer.domElement
+// A second finger must not pull the blade away from the first one.
+const otherFinger = (e) => (input.cutting || input.dragging) && e.pointerId !== input.finger
 canvas.addEventListener('pointerdown', (e) => {
+  if (otherFinger(e)) return
+  input.finger = e.pointerId
   track(e)
   if (mode !== 'cut') return
   canvas.setPointerCapture(e.pointerId)
@@ -889,6 +896,7 @@ canvas.addEventListener('click', (e) => {
   if (customer) visit(customer)
 })
 canvas.addEventListener('pointermove', (e) => {
+  if (otherFinger(e)) return
   track(e)
   if (input.dragging && mode === 'cut') {
     stations[shop.you].spin += (e.clientX - input.x) * 0.009
@@ -899,6 +907,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (mode === 'idle') document.body.style.cursor = customerUnderPointer() ? 'pointer' : ''
 })
 const release = (e) => {
+  if (otherFinger(e)) return
   stopCutting()
   input.dragging = false
   if (e.pointerType === 'touch') pointer.inside = false
