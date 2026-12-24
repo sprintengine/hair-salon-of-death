@@ -1,13 +1,10 @@
 import * as THREE from 'three'
+import { CHAIRS, DOOR_X, SEATS } from './layout.js'
 
-// The room runs from z = -4 at the back wall to z = 4 at the shop window.
-// The street is on the far side of the window.
-
-export const CHAIR = new THREE.Vector3(1.3, 0, -0.7)
-export const DOOR_X = 2.9
-export const SEATS = [-1.1, 0, 1.1, 2.2].map((z) => new THREE.Vector3(-3.35, 0, z))
-export const SIDEWALK = [5.3, 6.1, 6.9]
-export const STREET_END = 17
+const NOON = new THREE.Color('#fff0d0')
+const DUSK = new THREE.Color('#ff9a4d')
+const SKY = new THREE.Color('#9fd8ee')
+const SUNSET = new THREE.Color('#f3a77c')
 
 const box = new THREE.BoxGeometry(1, 1, 1)
 const mat = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra })
@@ -58,7 +55,8 @@ function poster(parent, texture, w, h, x, y, z, rotation = 0) {
 export function buildSalon(scene) {
   scene.background = new THREE.Color('#9fd8ee')
   scene.fog = new THREE.Fog('#9fd8ee', 26, 60)
-  scene.add(new THREE.HemisphereLight('#eef7ff', '#e6cdbd', 2.3))
+  const sky = new THREE.HemisphereLight('#eef7ff', '#e6cdbd', 2.3)
+  scene.add(sky)
   const sun = new THREE.DirectionalLight('#fff0d0', 2.6)
   sun.position.set(-7, 11, 14)
   sun.target.position.set(0, 0, 1)
@@ -69,7 +67,7 @@ export function buildSalon(scene) {
   scene.add(sun, sun.target)
   // This light belongs to the barber's chair, so the hair is always readable.
   const lamp = new THREE.PointLight('#fff1dc', 9, 7)
-  lamp.position.set(CHAIR.x - 0.6, 2.6, CHAIR.z - 1.4)
+  lamp.position.set(CHAIRS[0].x - 0.6, 2.6, CHAIRS[0].z - 1.4)
   scene.add(lamp)
 
   const wall = mat('#f6b8c4')
@@ -179,9 +177,9 @@ export function buildSalon(scene) {
 
   // The waiting area.
   SEATS.forEach((s, i) => {
-    const seat = mat(['#f7a531', '#39a88e', '#ef5b5b', '#8b5bd6'][i])
-    block(scene, seat, 0.62, 0.1, 0.72, s.x - 0.08, 0.44, s.z)
-    block(scene, seat, 0.1, 0.62, 0.72, s.x - 0.42, 0.78, s.z)
+    const seat = mat(['#f7a531', '#39a88e', '#ef5b5b', '#8b5bd6', '#3d6fd6'][i])
+    block(scene, seat, 0.62, 0.1, 0.68, s.x - 0.08, 0.44, s.z)
+    block(scene, seat, 0.1, 0.62, 0.68, s.x - 0.42, 0.78, s.z)
     for (const dz of [-0.28, 0.28]) {
       block(scene, chrome, 0.05, 0.4, 0.05, s.x + 0.14, 0.2, s.z + dz)
       block(scene, chrome, 0.05, 0.4, 0.05, s.x - 0.32, 0.2, s.z + dz)
@@ -193,16 +191,16 @@ export function buildSalon(scene) {
   block(scene, cream, 0.26, 0.03, 0.34, -3.55, 0.5, 3.25).rotation.y = -0.3
 
   const face = '"Arial Black", Impact, sans-serif'
-  poster(scene, sign(['NO REFUNDS', 'NO MIRRORS'], { w: 512, h: 384, bg: '#fff3de', fg: '#d92f5d', size: 70, font: face }), 1.2, 0.9, -4.96, 2.2, 1.7, Math.PI / 2)
+  poster(scene, sign(['NO REFUNDS', 'NO MIRRORS'], { w: 512, h: 384, bg: '#fff3de', fg: '#d92f5d', size: 70, font: face }), 1.2, 0.9, -4.96, 2.35, 1.7, Math.PI / 2)
   poster(scene, sign(['IT GROWS', 'BACK*', '*usually'], { w: 512, h: 512, bg: '#f7c948', fg: '#2b2230', size: 82, font: face }), 1, 1, -4.96, 2.2, -0.2, Math.PI / 2)
-  poster(scene, sign(['DAYS SINCE', 'LAST INCIDENT', '0'], { w: 512, h: 384, bg: '#39a88e', fg: '#fff3de', size: 62, font: face }), 1.3, 0.98, 4.96, 2.1, 1.4, -Math.PI / 2)
+  poster(scene, sign(['DAYS SINCE', 'LAST INCIDENT', '0'], { w: 512, h: 384, bg: '#39a88e', fg: '#fff3de', size: 62, font: face }), 1.3, 0.98, 4.96, 2.15, -0.6, -Math.PI / 2)
 
   // The counter on the right.
-  block(scene, wood, 0.7, 0.95, 2.6, 4.55, 0.48, -1.2)
-  block(scene, cream, 0.8, 0.07, 2.7, 4.52, 0.98, -1.2)
+  block(scene, wood, 0.7, 0.95, 2, 4.6, 0.48, 2.1)
+  block(scene, cream, 0.8, 0.07, 2.1, 4.57, 0.98, 2.1)
   ;['#ef5b5b', '#3d6fd6', '#b8d14a', '#8b5bd6', '#f7a531'].forEach((c, i) => {
     const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.26, 12), mat(c, { roughness: 0.3 }))
-    bottle.position.set(4.6, 1.14, -2.2 + i * 0.3)
+    bottle.position.set(4.65, 1.14, 1.4 + i * 0.3)
     bottle.castShadow = true
     scene.add(bottle)
   })
@@ -219,9 +217,38 @@ export function buildSalon(scene) {
     scene.add(l)
   }
 
-  // The barber's chair. Its top half turns.
+  const chairs = CHAIRS.map((at) => makeChair(scene, at, red, chrome))
+
+  buildStreet(scene)
+  const cars = [0, 1, 2].map((i) => makeCar(scene, i))
+
+  return {
+    chairs,
+    lamp,
+    atDoor: (p) => Math.abs(p.x - DOOR_X) < 0.7 && Math.abs(p.z - front) < 1.25,
+    update(dt, doorOpen, traffic, evening) {
+      // The light turns golden towards five o'clock.
+      sun.color.lerpColors(NOON, DUSK, evening)
+      sun.intensity = 2.6 - evening * 0.7
+      sky.intensity = 2.3 - evening * 0.75
+      scene.background.lerpColors(SKY, SUNSET, evening)
+      scene.fog.color.copy(scene.background)
+      door.rotation.y += ((doorOpen ? 1.45 : 0) - door.rotation.y) * Math.min(1, dt * 9)
+      spiral.offset.y -= dt * 0.35
+      cars.forEach((c) => {
+        c.visible = traffic
+        c.position.x += c.userData.speed * dt
+        if (Math.abs(c.position.x) > 30) c.position.x = -Math.sign(c.userData.speed) * (30 - Math.random() * 6)
+      })
+    },
+  }
+}
+
+/** A barber's chair. The whole group turns, and the base is round. */
+function makeChair(scene, at, red, chrome) {
   const chair = new THREE.Group()
-  chair.position.copy(CHAIR)
+  chair.position.set(at.x, 0, at.z)
+  chair.rotation.y = Math.PI
   scene.add(chair)
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.08, 24), chrome)
   base.position.y = 0.04
@@ -233,23 +260,7 @@ export function buildSalon(scene) {
   block(chair, red, 0.56, 0.55, 0.12, 0, 0.88, -0.27)
   for (const x of [-0.34, 0.34]) block(chair, chrome, 0.07, 0.06, 0.5, x, 0.82, 0.05)
   block(chair, chrome, 0.44, 0.04, 0.24, 0, 0.18, 0.62)
-
-  buildStreet(scene)
-  const cars = [0, 1, 2].map((i) => makeCar(scene, i))
-
-  return {
-    chair,
-    atDoor: (p) => Math.abs(p.x - DOOR_X) < 0.7 && Math.abs(p.z - front) < 1.25,
-    update(dt, doorOpen, traffic) {
-      door.rotation.y += ((doorOpen ? 1.45 : 0) - door.rotation.y) * Math.min(1, dt * 9)
-      spiral.offset.y -= dt * 0.35
-      cars.forEach((c) => {
-        c.visible = traffic
-        c.position.x += c.userData.speed * dt
-        if (Math.abs(c.position.x) > 30) c.position.x = -Math.sign(c.userData.speed) * (30 - Math.random() * 6)
-      })
-    },
-  }
+  return chair
 }
 
 function buildStreet(scene) {

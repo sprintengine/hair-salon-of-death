@@ -6,10 +6,15 @@ Customers walk in off the street and sit down to wait. Call one over, and they
 will tell you what they want and show you a photo of it. Then you pick up the
 scissors or the trimmer, and it is entirely up to you what happens next.
 
-Good haircuts build your reputation, which brings more customers who pay higher
-prices. Bad haircuts bring screaming. Everybody you have ever cut goes on the
-Wall of Victims, and afterwards they walk past your window with the hair that
-you gave them.
+The shop is open from 9 to 5, which takes five minutes. Good haircuts build your
+reputation, which brings more customers who pay higher prices. Bad haircuts
+bring screaming. Everybody posts about you on Hairbook, with photos, and new
+customers have often read it. Afterwards your victims walk past your window
+with the hair that you gave them.
+
+Up to four friends can share a shop. Everybody has their own chair and picks
+customers from the same waiting room. The money and the reputation belong to
+all of you, so choose your friends carefully.
 
 ## Play it
 
@@ -17,10 +22,28 @@ You need Node.js 22 or newer.
 
 ```
 npm install
-npm run dev
+npm run build
+npm start
 ```
 
-Then open the address that it prints.
+Then open http://127.0.0.1:8793. To play with friends, press "Work with
+friends", and then press the yellow code to get a link that you can send them.
+
+That is one small Node program, which serves the game and runs the shared
+shops. To put it on another machine, use the `Dockerfile`:
+
+```
+docker build -t hair-salon-of-death .
+docker run -p 8080:8080 hair-salon-of-death
+```
+
+`PORT` and `HOST` choose where it listens, and `ROOMS` is how many shared shops
+may be open at once, which is 20 unless you say otherwise. Shared shops live in
+the server's memory. They close for good when the server restarts, or an hour
+after the last person leaves. When you play alone, no server is involved, and
+your shop is saved in your browser.
+
+While you work on the game, run `npm run dev` beside `npm start`.
 
 ## Controls
 
@@ -37,12 +60,18 @@ It works with touch as well.
 
 ## How it is put together
 
+- `src/room.js` runs the shop: the customers, the day, the money and the
+  barbers. It runs in the browser when you play alone, and in `server.js` when
+  you play with friends.
+- `src/look.js` makes a whole person from one number, so the server only has to
+  send that number and the length of each strand of hair.
 - `src/hairPaths.js` works out how every strand of hair falls.
-- `src/hair.js` draws the hair and cuts it.
 - `src/styles.js` holds the haircuts that people ask for, and scores the results.
 - `src/reputation.js` turns reputation into prices and customers.
-- `src/person.js`, `src/salon.js` and `src/tools.js` build what you see.
+- `src/lines.js` holds everything that people say and post.
+- `src/hair.js`, `src/person.js`, `src/salon.js` and `src/tools.js` draw it all.
+- `src/hairbook.js` and `src/photos.js` make Hairbook and its photos.
 - `src/audio.js` plays the sounds in `src/sounds`, which are all in the public domain.
-- `src/main.js` runs the game.
+- `src/main.js` shows what the room says, and passes on what you do.
 
-`npm test` checks the scoring and the reputation rules.
+`npm test` checks the scoring, the day and the shared shop.

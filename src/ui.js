@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { starsFor, titleFor } from './reputation.js'
+import { titleFor } from './reputation.js'
 import { sound } from './audio.js'
 
 export const $ = (selector) => document.querySelector(selector)
@@ -10,46 +10,40 @@ export function hint(text) {
   show('#hint', !!text)
 }
 
-export function updateHud({ rep, money, cuts }) {
+export const money = (n) => `$${n.toLocaleString('en-US')}`
+export const signed = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(n)}`
+
+/** The time on the wall, in steps of ten minutes. */
+export function timeOf(clock, day) {
+  const minutes = 9 * 60 + Math.floor(((clock / day) * 8 * 60) / 10) * 10
+  const h = Math.floor(minutes / 60)
+  return `${((h + 11) % 12) + 1}:${String(minutes % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
+}
+
+export function updateHud({ rep, money: total }) {
   $('#rep-title').textContent = titleFor(rep)
   $('#rep-bar').style.width = `${Math.max(3, rep)}%`
   $('#rep-bar').style.background = `hsl(${rep * 1.45} 68% 45%)`
-  $('#money').textContent = `$${money.toLocaleString('en-US')}`
-  $('#open-wall').textContent = `Victims ${cuts.length}`
+  $('#money').textContent = money(total)
 }
 
-const stars = (n) => `<span class="stars" aria-label="${n} out of 5 stars">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`
-
-export function showResult({ cut, score, change, paid }) {
+export function showResult(cut, stars, change, paid) {
   const el = $('#result')
-  el.innerHTML = `<b></b>${stars(starsFor(score))}
-    <p>${paid ? `<span class="up">+$${paid}</span>` : '<span class="down">Ran off without paying</span>'}</p>
-    <p class="${change >= 0 ? 'up' : 'down'}">Reputation ${change >= 0 ? '+' : '−'}${Math.abs(change)}</p>`
-  el.querySelector('b').textContent = cut
-  el.hidden = false
-}
-
-export function showWall(cuts) {
-  const cards = $('#cards')
-  cards.replaceChildren()
-  if (!cuts.length) {
+  const line = (text, tone) => {
     const p = document.createElement('p')
-    p.className = 'empty'
-    p.textContent = 'Nobody yet. They are all still so happy.'
-    cards.append(p)
+    p.className = tone
+    p.textContent = text
+    return p
   }
-  for (const c of [...cuts].reverse()) {
-    const card = document.createElement('article')
-    card.className = 'card'
-    card.innerHTML = `<div><img alt="Before"><img alt="After"></div><b></b>${stars(starsFor(c.score))}<p></p>`
-    const [before, after] = card.querySelectorAll('img')
-    before.src = c.before
-    after.src = c.after
-    card.querySelector('b').textContent = `${c.name}, ${c.cut}`
-    card.querySelector('p').textContent = `“${c.quote}”`
-    cards.append(card)
-  }
-  $('#wall').showModal()
+  const name = document.createElement('b')
+  name.textContent = cut
+  el.replaceChildren(
+    name,
+    stars,
+    paid ? line(`+${money(paid)}`, 'up') : line('Ran off without paying', 'down'),
+    line(`Reputation ${signed(change)}`, change >= 0 ? 'up' : 'down'),
+  )
+  el.hidden = false
 }
 
 const bubbles = new Map()

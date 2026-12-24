@@ -37,3 +37,13 @@ export function payment(score, rep) {
 export const arrivalGap = (rep) => 15 - (rep / 100) * 11
 
 export const starsFor = (score) => Math.round(score * 5)
+
+export const sum = (list, of) => list.reduce((n, x) => n + of(x), 0)
+
+/** How somebody takes the news: 'thrilled', 'pleased', 'cross' or 'horrified'. */
+export function reactionTo(score, cut) {
+  if (score >= 0.75) return 'thrilled'
+  if (score >= 0.5) return 'pleased'
+  if (score >= 0.3 || cut === 'The Absolutely Nothing') return 'cross'
+  return 'horrified'
+}

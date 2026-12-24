@@ -2,14 +2,6 @@ import * as THREE from 'three'
 import { Hair } from './hair.js'
 import { HEAD } from './hairPaths.js'
 
-const pick = (list) => list[Math.floor(Math.random() * list.length)]
-
-const SKIN = ['#ffd9bd', '#f2b98f', '#d99a6c', '#a96a43', '#7a4a2d', '#fbe3d0']
-const HAIR = ['#2a1a14', '#6b3a1e', '#a8562a', '#e0b050', '#f4d98a', '#c8371f', '#1d1b22', '#d9d5d0', '#ff6fb0', '#3f8f9f']
-const CLOTHES = ['#ef5b5b', '#f7a531', '#39a88e', '#3d6fd6', '#8b5bd6', '#f2f0e8', '#e85fa3', '#29323f', '#b8d14a']
-const NAMES_F = ['Brenda', 'Margaret', 'Chantelle', 'Doris', 'Tiffany', 'Agnes', 'Priya', 'Sheila', 'Beatrix', 'Yolanda', 'Mei', 'Gertrude', 'Fatima', 'Barbara', 'Siobhan', 'Lucia', 'Wendy', 'Imani']
-const NAMES_M = ['Gary', 'Nigel', 'Hugo', 'Kevin', 'Omar', 'Bartholomew', 'Clive', 'Diego', 'Trevor', 'Kenji']
-
 const sphere = new THREE.SphereGeometry(1, 24, 18)
 const limb = (r, h) => {
   const g = new THREE.CapsuleGeometry(r, h - r, 4, 10)
@@ -66,6 +58,7 @@ const POSES = {
   stand: { hip: 0, knee: 0, shoulder: 0, spread: 0.12, elbow: -0.15, height: 0.84 },
   sit: { hip: -1.5, knee: 1.5, shoulder: -0.5, spread: 0.1, elbow: -0.7, height: 0.56 },
   panic: { hip: 0, knee: 0, shoulder: -2.75, spread: 0.35, elbow: -0.5, height: 0.84 },
+  work: { hip: 0, knee: 0, shoulder: -1.25, spread: 0.02, elbow: -0.55, height: 0.84 },
   clutch: { hip: 0, knee: 0, shoulder: -2.3, spread: -0.05, elbow: -1.75, height: 0.84 },
   cheer: { hip: 0, knee: 0, shoulder: -2.9, spread: 0.3, elbow: 0, height: 0.84 },
 }
@@ -81,25 +74,26 @@ const MOODS = {
 }
 
 export class Person {
-  constructor({ kind, density } = {}) {
-    this.woman = Math.random() < 0.72
-    this.name = pick(this.woman ? NAMES_F : NAMES_M)
-    this.voice = this.woman ? 1.25 + Math.random() * 0.5 : 0.7 + Math.random() * 0.3
-    const skin = flat(pick(SKIN))
-    const top = flat(pick(CLOTHES))
-    const bottom = flat(pick(CLOTHES))
-    const shoes = flat(pick(CLOTHES))
+  constructor(look) {
+    this.look = look
+    this.woman = look.woman
+    this.name = look.name
+    this.voice = look.voice
+    const skin = flat(look.skin)
+    const top = flat(look.top)
+    const bottom = flat(look.bottom)
+    const shoes = flat(look.shoes)
     this.owned = [skin, top, bottom, shoes]
 
     this.root = new THREE.Group()
-    this.root.scale.setScalar(0.94 + Math.random() * 0.1)
+    this.root.scale.setScalar(look.scale)
     this.hips = joint(this.root, 0, 0.84)
     this.torso = joint(this.hips, 0, 0)
     const chest = part(G.torso, top, this.torso, 0, 0.26)
     chest.scale.set(1.05, 1, 0.78)
     part(G.neck, skin, this.torso, 0, 0.56)
 
-    const dressed = this.woman && Math.random() < 0.6
+    const dressed = look.skirt
     if (dressed) {
       bottom.side = THREE.DoubleSide
       this.skirt = part(G.skirt, bottom, this.hips, 0, -0.06)
@@ -124,12 +118,7 @@ export class Person {
 
     this.head = joint(this.torso, 0, 0.8)
     this.buildFace(skin)
-    this.hair = new Hair({
-      kind: kind ?? pick(this.woman ? ['long', 'long', 'long', 'medium', 'afro'] : ['short', 'short', 'medium', 'afro', 'long']),
-      wavy: Math.random() < 0.35,
-      color: pick(HAIR),
-      density,
-    })
+    this.hair = new Hair(look)
     this.head.add(this.hair.mesh)
     this.cape = part(G.cape, M.cape, this.torso, 0, 0.59)
     this.cape.receiveShadow = true
@@ -159,17 +148,17 @@ export class Person {
       if (this.woman) part(G.lash, M.black, eye, side * 0.006, 0.041, 0.012).rotation.z = side * 0.2
       const brow = part(G.brow, M.black, h, side * 0.066, 0.08, 0.176)
       part(sphere, skin, h, side * HEAD.x, -0.01, 0).scale.set(0.024, 0.043, 0.032)
-      if (this.woman && this.name.length % 2) {
+      if (this.look.earrings) {
         part(sphere, M.gold, h, side * (HEAD.x + 0.008), -0.065, 0).scale.setScalar(0.016)
       }
       return { eye, pupil, brow, side }
     })
     part(sphere, skin, h, 0, -0.035, 0.192).scale.set(0.022, 0.027, 0.026)
-    const lips = this.woman ? flat(pick(['#d8324a', '#e0568a', '#b3344a'])) : M.mouth
+    const lips = this.woman ? flat(this.look.lips) : M.mouth
     if (this.woman) this.owned.push(lips)
     this.lips = part(G.smile, lips, h, 0, -0.085, 0.172)
     this.gape = part(sphere, M.mouth, h, 0, -0.1, 0.158)
-    if (Math.random() < 0.22) {
+    if (this.look.glasses) {
       const frames = [-1, 1].map((side) => part(G.lens, M.black, h, side * 0.066, 0.012, 0.19))
       frames.forEach((f) => f.scale.set(1.15, 1.15, 1))
       part(G.lash, M.black, h, 0, 0.015, 0.193).scale.set(0.4, 0.8, 0.8)
