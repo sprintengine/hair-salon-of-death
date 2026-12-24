@@ -254,6 +254,7 @@ export class Person {
       shoulder.rotation.z = side * j.spread
       // Under the cape there is no room for arms next to long hair.
       shoulder.visible = !this.cape.visible
+      if (this.skirt) this.skirt.visible = !this.cape.visible
       elbow.rotation.x = j.elbow
       elbow.rotation.z = this.pose === 'clutch' ? -side * 0.35 : 0
     })
