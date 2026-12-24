@@ -21,13 +21,19 @@ const G = {
   brow: new THREE.CapsuleGeometry(0.008, 0.05, 3, 6),
   lash: new THREE.BoxGeometry(0.075, 0.01, 0.012),
   cape: new THREE.LatheGeometry(
-    [[0.07, 0], [0.16, -0.045], [0.26, -0.13], [0.33, -0.3], [0.4, -0.6], [0.43, -0.74]].map(
+    [[0.07, 0], [0.15, -0.04], [0.225, -0.12], [0.255, -0.3], [0.34, -0.6], [0.4, -0.74]].map(
       ([x, y]) => new THREE.Vector2(x, y),
     ),
     28,
   ),
 }
 G.brow.rotateZ(Math.PI / 2)
+// The cape hangs flat down the back, so that long hair lies on top of it.
+{
+  const p = G.cape.attributes.position
+  for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0) p.setZ(i, p.getZ(i) * 0.6)
+  G.cape.computeVertexNormals()
+}
 
 const flat = (color, roughness = 0.75) => new THREE.MeshStandardMaterial({ color, roughness })
 const M = {
@@ -246,6 +252,9 @@ export class Person {
       const wave = flail * Math.sin(this.time * 17 + side) * 0.5
       shoulder.rotation.x = j.shoulder - (this.pose === 'stand' ? swing * side * 0.8 : 0) + wave
       shoulder.rotation.z = side * j.spread
+      // Under the cape there is no room for arms next to long hair.
+      shoulder.visible = !this.cape.visible
+      if (this.skirt) this.skirt.visible = !this.cape.visible
       elbow.rotation.x = j.elbow
       elbow.rotation.z = this.pose === 'clutch' ? -side * 0.35 : 0
     })

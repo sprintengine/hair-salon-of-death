@@ -257,7 +257,9 @@ function makeChair(scene, at, red, chrome) {
   base.castShadow = stem.castShadow = true
   chair.add(base, stem)
   block(chair, red, 0.62, 0.14, 0.6, 0, 0.56, 0.05)
-  block(chair, red, 0.56, 0.55, 0.12, 0, 0.88, -0.27)
+  // The back is low, because the longest hair hangs almost down to the seat.
+  block(chair, red, 0.54, 0.16, 0.1, 0, 0.72, -0.35)
+  block(chair, chrome, 0.3, 0.16, 0.16, 0, 0.6, -0.3)
   for (const x of [-0.34, 0.34]) block(chair, chrome, 0.07, 0.06, 0.5, x, 0.82, 0.05)
   block(chair, chrome, 0.44, 0.04, 0.24, 0, 0.18, 0.62)
   return chair
