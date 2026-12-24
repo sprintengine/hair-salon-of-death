@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { sound, startAudio, setMuted } from './audio.js'
 import { showHairbook, starRow } from './hairbook.js'
 import { CHAIRS, SEATS, SIDEWALK, STREET_END, WALK_IN, WALK_OVER, inFrontOf, waysIn, waysOut } from './layout.js'
 import { CLOSING, REMARKS, WAITING, gossip } from './lines.js'
+import { Lens } from './lens.js'
 import { FriendsLink, SoloLink } from './link.js'
 import { THIN_HAIR, makeLook, packHair, unpackHair } from './look.js'
 import { Person } from './person.js'
@@ -18,12 +20,17 @@ import { $, hint, hush, isTalking, say, show, showResult, timeOf, updateBubbles,
 // The room (src/room.js) decides everything that happens in the shop, whether
 // it runs here or on a server. This file shows it and passes on what you do.
 
-const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true })
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'high-performance' })
 renderer.shadowMap.enabled = true
+renderer.shadowMap.autoUpdate = false
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 0.95
+const lens = new Lens(renderer)
+// Phones start with a simpler picture.
+lens.setQuality(matchMedia('(pointer: coarse)').matches ? 1 : 2)
 const scene = new THREE.Scene()
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+scene.environmentIntensity = 0.3
 const camera = new THREE.PerspectiveCamera(52, 1, 0.05, 90)
 const salon = buildSalon(scene)
 const clippings = new Clippings(scene)
@@ -125,6 +132,8 @@ function sendAway(c, path, speed) {
   person.hop = 0
   person.cape.visible = false
   person.hair.mesh.castShadow = false
+  person.hair.closeUp(false)
+  person.now()
   person.root.position.y = 0
   person.walk(path, {
     speed,
@@ -225,6 +234,8 @@ function takeChair(c) {
   person.pose = 'sit'
   person.cape.visible = true
   person.hair.mesh.castShadow = true
+  person.hair.closeUp(true)
+  person.now()
   person.root.position.set(at.x, 0.15, at.z)
   const s = stations[c.chair]
   s.spin = s.shown = 0
@@ -237,6 +248,7 @@ function react(c, { post, paid, change }) {
   c.score = post.score
   c.reaction = reaction
   person.cape.visible = false
+  person.now()
   const [x, z] = inFrontOf(c.chair)
   person.root.position.set(x, 0, z)
   person.root.rotation.y = FACING_MIRROR
@@ -464,12 +476,15 @@ function lookFrom(px, py, pz, lx, ly, lz, speed = 3) {
   view.speed = speed
 }
 
+let placed = false
 function aimCamera(dt) {
   const narrow = Math.min(1.35, Math.max(1, 1.15 / camera.aspect))
   const chair = CHAIRS[shop?.you ?? 0]
   if (mode === 'title') {
     const t = performance.now() / 1000
-    lookFrom(Math.sin(t * 0.2) * 1.6, 2.1, 4 + 8.8 * Math.max(1, 1.45 / camera.aspect), 0, 2.35, 4)
+    // Far enough back for the whole sign to fit.
+    const back = Math.max(8.8, 5.6 / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect))
+    lookFrom(Math.sin(t * 0.2) * 1.6, 2.1, 4 + back, 0, 2.35, 4)
   } else if (mode === 'idle') {
     // A tall screen only has room for the waiting area.
     if (camera.aspect < 1) lookFrom(2.6, 2.3, -3.3, -3.2 - pointer.x * 0.5, 0.9, 0.6, 2.4)
@@ -494,9 +509,16 @@ function aimCamera(dt) {
   }
   m.lookAt(view.position, view.look, camera.up)
   goalRotation.setFromRotationMatrix(m)
-  const k = 1 - Math.exp(-dt * view.speed)
+  // The very first picture is already in place.
+  const k = placed ? 1 - Math.exp(-dt * view.speed) : 1
+  placed = true
+  // A close shot has a softer background, as it does with a real lens.
+  const close = mode === 'cut' || mode === 'talk' || mode === 'reveal'
+  lens.focus += ((mode === 'title' ? view.position.z - 4 : mode === 'idle' ? 5.2 : camera.position.distanceTo(view.look)) - lens.focus) * k
+  lens.blur += ((close ? 1 : mode === 'react' ? 0.75 : 0.5) - lens.blur) * k
   camera.position.lerp(view.position, k)
   camera.quaternion.slerp(goalRotation, k)
+  salon.across.visible = camera.position.z < 14
 }
 
 function resize() {
@@ -504,6 +526,7 @@ function resize() {
   camera.aspect = innerWidth / innerHeight
   camera.fov = camera.aspect < 1 ? 62 : 52
   camera.updateProjectionMatrix()
+  lens.resize(innerWidth, innerHeight)
 }
 addEventListener('resize', resize)
 resize()
@@ -825,15 +848,43 @@ lookFrom(0, 2.1, 12.8, 0, 2.35, 4)
 camera.position.copy(view.position)
 camera.lookAt(view.look)
 
+/** Makes the picture simpler when this device cannot draw it fast enough. */
+const pace = { frames: 0, seconds: 0, settled: -4 }
+function keepUp(passed) {
+  // Long gaps come from loading or from a hidden tab, and say nothing.
+  // A steady 30 frames a second is fine: phones do that to save power.
+  if (lens.quality === 0 || passed > 0.2) return
+  pace.settled += passed
+  if (pace.settled < 0) return
+  pace.frames++
+  pace.seconds += passed
+  if (pace.seconds < 3) return
+  if (pace.seconds / pace.frames > 1 / 27) {
+    lens.setQuality(lens.quality - 1)
+    resize()
+    pace.settled = -3
+  }
+  pace.frames = pace.seconds = 0
+}
+
 const clock = new THREE.Timer()
+let shadowsAge = 0
 renderer.setAnimationLoop((time) => {
   clock.update(time)
-  step(Math.min(0.05, clock.getDelta()))
+  const passed = clock.getDelta()
+  step(Math.min(0.05, passed))
   studio.work()
-  renderer.render(scene, camera)
+  keepUp(passed)
+  // Shadows only move as often as the puppets do.
+  shadowsAge += passed
+  if (shadowsAge > 0.05) {
+    shadowsAge = 0
+    renderer.shadowMap.needsUpdate = true
+  }
+  lens.render(scene, camera)
 })
 
 // Lets tests in the browser skip ahead. It is left out of the built game.
 if (import.meta.env.DEV) {
-  window.salonTest = { customers, walkers, leaving, stations, orbit, camera, renderer, step, link: () => link, shop: () => shop, posts: () => posts, mode: () => mode, mine }
+  window.salonTest = { customers, walkers, leaving, stations, orbit, camera, renderer, lens, scene, step, link: () => link, shop: () => shop, posts: () => posts, mode: () => mode, mine }
 }

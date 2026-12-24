@@ -1,9 +1,30 @@
 import * as THREE from 'three'
 import { HEAD, SEG } from './hairPaths.js'
 import { FULL_HAIR } from './look.js'
+import { YARN } from './textures.js'
 
-const strandGeometry = new THREE.CylinderGeometry(0.8, 1, 1, 5, 1)
-strandGeometry.translate(0, 0.5, 0)
+// One piece of wool. Its ends are round, so that pieces join up smoothly where
+// the hair bends, and a cut end looks finished. The ends reach past 0 and 1.
+const THICK = 0.0158
+function wool(sides, rings) {
+  const cap = THICK / SEG
+  const profile = []
+  for (let i = 0; i <= rings; i++) {
+    const a = (i / rings) * (Math.PI / 2)
+    profile.push([Math.sin(a), -Math.cos(a) * cap * 0.9])
+  }
+  for (let i = rings; i >= 0; i--) {
+    const a = (i / rings) * (Math.PI / 2)
+    profile.push([Math.sin(a), 1 + Math.cos(a) * cap * 0.9])
+  }
+  const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides)
+  // The twist of the wool carries on from one piece to the next.
+  const { uv, position } = g.attributes
+  for (let i = 0; i < uv.count; i++) uv.setY(i, position.getY(i))
+  return g
+}
+const FINE = wool(8, 3)
+const COARSE = wool(5, 1)
 const UP = new THREE.Vector3(0, 1, 0)
 
 const v1 = new THREE.Vector3()
@@ -23,32 +44,37 @@ export class Hair {
     this.maxSegments = segments
     this.initial = strands.map((s) => s.length)
     this.lengths = this.initial.slice()
-    const thick = 0.0135 * Math.sqrt(FULL_HAIR / density) * (kind === 'afro' ? 1.35 : 1)
+    const thick = THICK * Math.sqrt(FULL_HAIR / density) * (kind === 'afro' ? 1.25 : 1)
 
     const slots = this.strands.length * this.maxSegments
     this.matrices = new Float32Array(slots * 16)
     this.colors = new Float32Array(slots * 3)
     this.strands.forEach((s, i) => {
-      const shade = 0.8 + Math.random() * 0.4
+      const shade = 0.88 + Math.random() * 0.3
       for (let k = 0; k < this.maxSegments; k++) {
         const slot = i * this.maxSegments + k
         v1.fromArray(s.points[k])
         v2.fromArray(s.points[k + 1]).sub(v1)
         const length = v2.length()
         q1.setFromUnitVectors(UP, v2.divideScalar(length))
-        m1.compose(v1, q1, v2.set(thick, length * 1.08, thick))
+        m1.compose(v1, q1, v2.set(thick, length, thick))
         m1.toArray(this.matrices, slot * 16)
         c1.copy(this.color).multiplyScalar(shade * (0.82 + (0.3 * k) / this.maxSegments))
         c1.toArray(this.colors, slot * 3)
       }
     })
 
-    this.material = new THREE.MeshStandardMaterial({ roughness: 0.62 })
-    this.mesh = new THREE.InstancedMesh(strandGeometry, this.material, slots)
+    this.material = new THREE.MeshPhysicalMaterial({ ...YARN, roughness: 0.95, sheen: 0.6, sheenRoughness: 0.55, sheenColor: this.color.clone().lerp(new THREE.Color('#fff'), 0.45) })
+    this.mesh = new THREE.InstancedMesh(COARSE, this.material, slots)
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(slots * 3), 3)
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.15, 0), 0.8)
     this.mesh.receiveShadow = true
     this.rebuild()
+  }
+
+  /** Uses rounder wool for somebody who is close to the camera. */
+  closeUp(on) {
+    this.mesh.geometry = on ? FINE : COARSE
   }
 
   /** Copies the segments that are still attached into the mesh. */

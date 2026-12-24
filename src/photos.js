@@ -17,9 +17,9 @@ export class Studio {
     this.renderer = renderer
     this.scene = new THREE.Scene()
     this.scene.background = new THREE.Color()
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#e6cdbd', 2.4))
-    const lamp = new THREE.DirectionalLight('#fff4e0', 2.2)
-    lamp.position.set(1.5, 3, 4)
+    this.scene.add(new THREE.HemisphereLight('#fff1de', '#c79a80', 1.5))
+    const lamp = new THREE.DirectionalLight('#ffe9c8', 3.2)
+    lamp.position.set(2.6, 2.6, 3)
     this.scene.add(lamp)
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
     this.taken = new Map()
@@ -35,6 +35,7 @@ export class Studio {
   shoot(look, lengths, angles, { mood = 'happy', pose = 'stand', cape = false } = {}) {
     const person = new Person(look)
     person.hair.setLengths(lengths)
+    person.hair.closeUp(true)
     person.mood = mood
     person.pose = pose
     person.cape.visible = cape

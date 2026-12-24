@@ -70,6 +70,11 @@ It works with touch as well.
 - `src/reputation.js` turns reputation into prices and customers.
 - `src/lines.js` holds everything that people say and post.
 - `src/hair.js`, `src/person.js`, `src/salon.js` and `src/tools.js` draw it all.
+- `src/textures.js` works out the wool, clay, wood and felt that everything is
+  made of. There are no image files.
+- `src/lens.js` films the shop like a small model set, with soft shadows in the
+  corners and a blurred background. It turns parts of itself off when a device
+  is too slow.
 - `src/hairbook.js` and `src/photos.js` make Hairbook and its photos.
 - `src/audio.js` plays the sounds in `src/sounds`, which are all in the public domain.
 - `src/main.js` shows what the room says, and passes on what you do.
