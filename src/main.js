@@ -852,13 +852,14 @@ camera.lookAt(view.look)
 const pace = { frames: 0, seconds: 0, settled: -4 }
 function keepUp(passed) {
   // Long gaps come from loading or from a hidden tab, and say nothing.
+  // A steady 30 frames a second is fine: phones do that to save power.
   if (lens.quality === 0 || passed > 0.2) return
   pace.settled += passed
   if (pace.settled < 0) return
   pace.frames++
   pace.seconds += passed
   if (pace.seconds < 3) return
-  if (pace.seconds / pace.frames > 1 / 38) {
+  if (pace.seconds / pace.frames > 1 / 27) {
     lens.setQuality(lens.quality - 1)
     resize()
     pace.settled = -3
