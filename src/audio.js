@@ -11,6 +11,8 @@ const lastPlayed = {}
 let ctx = null
 let out = null
 const trimmers = {}
+const scrapers = {}
+let noise = null
 let muted = false
 
 export function startAudio() {
@@ -75,6 +77,28 @@ export const sound = {
   // The recordings are all of men, so a woman's grumble is played higher.
   grumble: (person, near = 1) => play('grumble', near, person.woman ? 1.35 : 1),
   scream: (person, near = 1) => play(person.woman ? 'screamf' : 'screamm', 1.2 * near),
+  ow: (person, near = 1) => play('grumble', 0.9 * near, person.voice * 1.5),
+  /** The razor on somebody's skin. There is one for each chair. */
+  scrape(chair, on, near = 1) {
+    if (!ctx || (!on && !scrapers[chair])) return
+    scrapers[chair] ??= hiss(2600, 1.4)
+    scrapers[chair].setTargetAtTime(on ? 0.3 * near : 0, ctx.currentTime, 0.03)
+  },
+  /** What comes out of a throat that has just been opened. */
+  spurt(near = 1) {
+    if (!ctx) return
+    const gain = hiss(700, 0.8, 1.7)
+    for (let i = 0; i < 5; i++) {
+      const at = ctx.currentTime + i * 0.3
+      gain.setValueAtTime(0.9 * near * 0.75 ** i, at)
+      gain.exponentialRampToValueAtTime(0.02, at + 0.27)
+    }
+  },
+  /** Wooooo. */
+  ghost(near = 1) {
+    if (!ctx) return
+    ;[[330, 620], [620, 290], [310, 520]].forEach(([from, to], i) => tone('sine', from, to, ctx.currentTime + i * 0.55, 0.62, 0.28 * near, 0.18))
+  },
   /** Gibberish that matches the length of what is being said. */
   talk(text, pitch) {
     if (!ctx) return
@@ -92,6 +116,28 @@ export const sound = {
     buzz.gain.gain.setTargetAtTime(on ? 0.6 * near : 0, ctx.currentTime, 0.025)
     if (on) buzz.node.playbackRate.setTargetAtTime(load ? 0.86 : 1, ctx.currentTime, 0.04)
   },
+}
+
+/** Filtered noise, made from scratch. Returns its volume, which starts at 0. */
+function hiss(pitch, width, seconds = 0) {
+  if (!noise) {
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    const data = noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  }
+  const node = ctx.createBufferSource()
+  node.buffer = noise
+  node.loop = true
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.frequency.value = pitch
+  filter.Q.value = width
+  const gain = ctx.createGain()
+  gain.gain.value = 0
+  node.connect(filter).connect(gain).connect(out)
+  node.start()
+  if (seconds) node.stop(ctx.currentTime + seconds)
+  return gain.gain
 }
 
 function tone(type, from, to, at, length, peak, attack) {

@@ -20,6 +20,9 @@ export const clampRep = (rep) => Math.max(0, Math.min(100, rep))
 export const repChange = (score) =>
   Math.round(score >= 0.5 ? ((score - 0.5) / 0.5) * 9 + 1 : ((score - 0.5) / 0.5) * 12)
 
+/** What it costs the shop when a customer does not survive. */
+export const DEATH = -20
+
 export const priceFor = (rep) => Math.round(6 + (rep / 100) ** 1.5 * 144)
 
 /** What a customer hands over. Nobody pays for a disaster. */

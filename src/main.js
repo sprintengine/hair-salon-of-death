@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { sound, startAudio, setMuted } from './audio.js'
+import { MAX_NICKS, NECK, STEADY, fromNeck, hitFace, packBeard, underBlade, unpackBeard } from './beard.js'
 import { showHairbook, starRow } from './hairbook.js'
 import { CHAIRS, SEATS, SIDEWALK, STREET_END, WALK_IN, WALK_OVER, inFrontOf, waysIn, waysOut } from './layout.js'
-import { CLOSING, REMARKS, WAITING, gossip } from './lines.js'
+import { CLOSING, NERVOUS, NICKED, REMARKS, WAITING, gossip } from './lines.js'
 import { Lens } from './lens.js'
 import { FriendsLink, SoloLink } from './link.js'
 import { THIN_HAIR, makeLook, packHair, unpackHair } from './look.js'
@@ -101,8 +102,8 @@ const leaving = new Set()
 const MAX_VICTIMS = 9
 const FACING_MIRROR = Math.PI
 
-function addPerson(look) {
-  const person = new Person(look)
+function addPerson(look, options) {
+  const person = new Person(look, options)
   scene.add(person.root)
   return person
 }
@@ -131,6 +132,7 @@ function sendAway(c, path, speed) {
   leaving.add(person)
   person.hop = 0
   person.cape.visible = false
+  if (person.whiskers) person.layBack(false)
   person.hair.mesh.castShadow = false
   person.hair.closeUp(false)
   person.now()
@@ -140,7 +142,7 @@ function sendAway(c, path, speed) {
     done() {
       leaving.delete(person)
       person.pose = 'stand'
-      if (person.mood === 'horror') person.mood = 'sad'
+      if (person.mood === 'horror' && !person.ghost) person.mood = 'sad'
       const walker = { person, customer: true, victim: c.score < 0.5 }
       walkers.push(walker)
       stroll(walker)
@@ -160,9 +162,9 @@ function skipAhead(person, seconds) {
 
 function meet(info) {
   const look = makeLook(info.seed)
-  const person = addPerson(look)
+  const person = addPerson(look, { shaving: info.style === 'shave' })
   const style = STYLES.find((s) => s.id === info.style)
-  const c = { ...info, state: 'new', person, style, target: targetsFor(style, look.strands), remarks: 0, quiet: 0, dirty: false }
+  const c = { ...info, state: 'new', person, style, target: targetsFor(style, look.strands), remarks: 0, quiet: 0, dirty: false, spurting: 0 }
   customers.set(c.id, c)
   return c
 }
@@ -200,13 +202,16 @@ function follow(c, info) {
     takeChair(c)
     if (info.state === 'chair' && info.chair === shop.you) consult(c)
     if (info.state === 'reveal') {
-      hush(person)
-      person.mood = 'neutral'
+      if (!c.dead) {
+        hush(person)
+        person.mood = 'neutral'
+      }
       const s = stations[info.chair]
       s.spin = Math.round(s.spin / (Math.PI * 2)) * Math.PI * 2
       s.on = false
       s.at = null
       sound.buzz(info.chair, false)
+      sound.scrape(info.chair, false)
     }
   } else if (info.state === 'react' && before === 'new') {
     customers.delete(c.id)
@@ -233,6 +238,7 @@ function takeChair(c) {
   person.turn = null
   person.pose = 'sit'
   person.cape.visible = true
+  if (person.whiskers) person.layBack(true)
   person.hair.mesh.castShadow = true
   person.hair.closeUp(true)
   person.now()
@@ -247,7 +253,9 @@ function react(c, { post, paid, change }) {
   const reaction = reactionTo(post.score, post.cut)
   c.score = post.score
   c.reaction = reaction
+  if (post.dead) return pass(c, post, change)
   person.cape.visible = false
+  if (person.whiskers) person.layBack(false)
   person.now()
   const [x, z] = inFrontOf(c.chair)
   person.root.position.set(x, 0, z)
@@ -265,7 +273,47 @@ function react(c, { post, paid, change }) {
   if (paid) sound.cash()
 }
 
+/** The body stays behind. The rest of him has a few things to say. */
+function pass(c, post, change) {
+  const { person } = c
+  person.mood = 'dead'
+  const ghost = (c.ghost = addPerson(person.look, { shaving: true }))
+  ghost.hair.setLengths(person.hair.lengths)
+  ghost.whiskers.foam = true
+  ghost.whiskers.shaveTo(person.whiskers.left)
+  for (const n of person.whiskers.nicks) ghost.whiskers.nick(n, true)
+  ghost.haunt()
+  ghost.mood = 'sad'
+  ghost.root.position.copy(person.root.position)
+  ghost.root.rotation.y = FACING_MIRROR
+  ghost.root.visible = false
+  c.sinking = -1.2
+  if (c.chair === shop.you) showResult(post.cut, starRow(post.score), change, 0, true)
+  after(1.2, () => {
+    ghost.root.visible = true
+    sound.ghost(near(c))
+    say(ghost, post.quote, { seconds: 5, quiet: true })
+  })
+}
+
+/** The ghost rises out of the chair while the body goes through the floor. */
+function rise(c, dt) {
+  c.sinking += dt
+  if (c.sinking < 0) return
+  const { root } = c.person
+  root.position.y = 0.15 - Math.max(0, c.sinking - 1) ** 2 * 0.9
+  c.ghost.root.position.y = Math.min(0.1, c.sinking * 0.1)
+  c.ghost.root.position.z = root.position.z - Math.min(0.6, c.sinking * 0.4)
+  c.ghost.update(dt)
+}
+
 function goodbye(c) {
+  if (c.ghost) {
+    hush(c.person)
+    c.person.dispose()
+    c.person = c.ghost
+    c.reaction = 'dead'
+  }
   const { person } = c
   if (c.chair === null) {
     // The shop has closed, and they were still waiting.
@@ -284,7 +332,7 @@ function goodbye(c) {
     runner = person
     runnerTime = 4.5
   }
-  sendAway(c, waysOut.chair(c.chair, c.side), upset ? 4.6 : 2.3)
+  sendAway(c, waysOut.chair(c.chair, c.side), upset ? 4.6 : c.ghost ? 1.9 : 2.3)
 }
 
 // --------------------------------------------------------- news from the room
@@ -330,6 +378,14 @@ function hear(message) {
     clippings.drop(fallen, head.matrixWorld, hair.color)
     if (c.chair !== null) stations[c.chair].load = 0.3
     remark(c)
+  } else if (message.t === 'shave') {
+    const c = customers.get(message.id)
+    if (!c?.person.whiskers) return
+    const left = unpackBeard(message.left, c.person.whiskers.left)
+    if (left) lather(c, left)
+    // Somebody who has just come in finds the old cuts already dry.
+    const known = c.person.whiskers.nicks.length
+    message.nicks.slice(known).forEach((n, i, all) => wound(c, n, i < all.length - 1))
   } else if (message.t === 'tool') {
     const s = stations[message.chair]
     s.tool.select(message.tool)
@@ -376,6 +432,7 @@ function setMode(next) {
   mode = next
   show('#talk', mode === 'talk')
   show('#cutting', mode === 'cut')
+  if (mode === 'cut') document.querySelectorAll('.tool').forEach((b) => (b.hidden = shaving()))
   show('#photo', mode === 'cut')
   show('#result', mode === 'react')
   if (mode !== 'cut') {
@@ -444,11 +501,15 @@ function backToWaiting() {
 function consult(c) {
   orbit.tilt = 0.12
   $('#photo canvas').getContext('2d').drawImage(studio.wish(c.person.look, c.style.id), 0, 0)
-  selectTool('scissors')
+  if (shaving()) orbit.tilt = -0.06
+  selectTool(shaving() ? 'razor' : 'scissors')
+  Object.assign(razor, { held: 0, speed: 0, slip: null, wait: 6 })
   after(0.3, () => {
     if (c.state !== 'chair') return
     say(c.person, pick(c.style.asks), { seconds: 9 })
-    if (posts.length < 2) hint('Hold on the hair to cut it. Drag beside the head to turn the chair.')
+    if (shaving()) {
+      if (!posts.some((p) => p.style === 'shave')) hint('Hold on the foam and drag SLOWLY. Lift the razor before your hand starts to shake.')
+    } else if (posts.length < 2) hint('Hold on the hair to cut it. Drag beside the head to turn the chair.')
   })
 }
 
@@ -456,6 +517,7 @@ function finish() {
   const c = mine()
   if (mode !== 'cut' || !c) return
   orbit.tilt = 0.06
+  if (c.dirty && c.person.whiskers) report(c)
   link.ask({ t: 'done', hair: packHair(c.person.hair.lengths) })
 }
 
@@ -503,8 +565,9 @@ function aimCamera(dt) {
   } else {
     // The camera stays on the mirror side, and the chair does the turning.
     // With friends it stands further back, so that you can see them as well.
-    const reach = (mode !== 'cut' ? 1.75 : shop.code ? 1.55 : 1.3) * narrow
-    const y = 1.42
+    // A shave needs a closer look, and his head is higher.
+    const reach = (shaving() ? (mode === 'cut' ? 0.98 : 1.45) : mode !== 'cut' ? 1.75 : shop.code ? 1.55 : 1.3) * narrow
+    const y = shaving() ? 1.63 : 1.42
     lookFrom(chair.x, y + Math.sin(orbit.tilt) * reach, chair.z - Math.cos(orbit.tilt) * reach, chair.x, y - 0.1, chair.z, 4.5)
   }
   m.lookAt(view.position, view.look, camera.up)
@@ -545,18 +608,154 @@ function selectTool(name) {
   document.querySelectorAll('.tool').forEach((b) => b.classList.toggle('on', b.dataset.tool === name))
 }
 
-function aim() {
+function aim(at = pointer) {
   const { hair, head } = mine().person
-  raycaster.setFromCamera(pointer, camera)
+  raycaster.setFromCamera(at, camera)
   head.updateWorldMatrix(true, false)
   localRay.copy(raycaster.ray).applyMatrix4(inverse.copy(head.matrixWorld).invert())
   localRay.direction.normalize()
+  if (shaving()) return hitFace(localRay.origin.toArray(), localRay.direction.toArray())
   return hair.pick(localRay.origin, localRay.direction)
 }
 
 function stopCutting() {
   input.cutting = false
-  if (shop) sound.buzz(shop.you, false)
+  if (!shop) return
+  sound.buzz(shop.you, false)
+  sound.scrape(shop.you, false)
+}
+
+// ------------------------------------------------------------- the shaving
+
+const shaving = () => mine()?.style.id === 'shave'
+const razor = { held: 0, speed: 0, slip: null, wait: 0, x: 0, y: 0, at: 0, shown: new THREE.Vector2() }
+const FOAM = new THREE.Color('#fffaf0')
+const BLOOD = new THREE.Color('#b00a18')
+/** How long a slip lasts before we know how bad it was, in seconds. */
+const SLIP = 0.09
+
+/** Takes the foam and the beard off, down to what is in `left`. */
+function lather(c, left) {
+  const { head, whiskers, hair } = c.person
+  const fallen = whiskers.shaveTo(left)
+  if (!fallen.length) return
+  head.updateWorldMatrix(true, false)
+  clippings.drop(fallen, head.matrixWorld, Math.random() < 0.6 ? FOAM : hair.color)
+}
+
+function wound(c, nick, old = false) {
+  const { person } = c
+  const { whiskers } = person
+  whiskers.nick(nick, old)
+  if (old) return
+  person.flinch()
+  c.quiet = 2.5
+  if (nick.deep) {
+    c.dead = true
+    c.spurting = 1.7
+    person.mood = 'horror'
+    say(person, pick(['GLUGGLUGGLUG!', 'Hhhhkkkkk!', 'Oh. Oh NO.']), { seconds: 2.6, style: 'shout', quiet: true })
+    sound.scream(person, near(c) * 0.8)
+    sound.spurt(near(c))
+    return
+  }
+  person.mood = 'worried'
+  sound.ow(person, near(c))
+  say(person, pick(NICKED[Math.min(NICKED.length, whiskers.nicks.length) - 1]), { seconds: 2.6, quiet: true, style: c.chair === shop.you ? '' : 'small' })
+}
+
+const throatAt = new THREE.Vector3()
+function spurt(c, dt) {
+  if (!(c.spurting > 0)) return
+  c.spurting -= dt
+  // A heart beats, so it comes in bursts.
+  if (Math.sin(c.spurting * 21) < 0) return
+  const { head, whiskers } = c.person
+  const cut = whiskers.nicks.find((n) => n.deep)
+  if (!cut) return
+  const at = fromNeck(cut.at)
+  head.updateWorldMatrix(true, false)
+  throatAt.set(...fromNeck([cut.at[0] / NECK, 0.35, cut.at[2] / NECK])).multiplyScalar(1.5)
+  clippings.drop([at, at, at], head.matrixWorld, BLOOD, throatAt)
+}
+
+/** Sends the beard, and a cut if there is a new one. */
+function report(c, nick) {
+  c.dirty = false
+  link.ask({ t: 'shave', left: packBeard(c.person.whiskers.left), nick })
+}
+
+function useRazor(dt) {
+  const c = mine()
+  const { person } = c
+  const { tool, spin } = stations[shop.you]
+  // A slow computer must not make a slow hand look fast.
+  const now = performance.now() / 1000
+  const passed = Math.max(dt, Math.min(1, now - razor.at))
+  razor.at = now
+  razor.held = input.cutting ? razor.held + dt : Math.max(0, razor.held - dt * 3)
+
+  // A hand that has been on the skin for a while starts to shake.
+  const shake = 0.011 * Math.min(1, Math.max(0, razor.held - 1.2) / 3) ** 1.5
+  const x = pointer.x * camera.aspect * 0.5 + Math.sin(now * 31) * shake
+  const y = pointer.y * 0.5 + Math.sin(now * 37 + 1) * shake
+  const moved = Math.hypot(x - razor.x, y - razor.y) / passed
+  razor.x = x
+  razor.y = y
+  razor.speed = input.cutting ? razor.speed + (moved - razor.speed) * (1 - Math.exp(-passed / 0.045)) : 0
+
+  const hit = pointer.inside ? aim(razor.shown.set((x * 2) / camera.aspect, y * 2)) : null
+  document.body.style.cursor = hit || input.cutting ? 'none' : 'grab'
+  tool.group.visible = !!hit && !input.dragging
+  const place = hit && (hit.neck ? fromNeck(hit.at) : hit.at)
+  if (hit) tool.place(v.fromArray(place).applyMatrix4(person.head.matrixWorld), camera, false)
+
+  const under = hit && input.cutting ? underBlade(hit) : []
+  if (under.length) {
+    const { left } = person.whiskers
+    if (under.some((i) => left[i])) {
+      const next = left.slice()
+      for (const i of under) next[i] = false
+      lather(c, next)
+      c.dirty = true
+      hint(null)
+    }
+    const limit = hit.neck ? STEADY.throat : STEADY.face
+    if (razor.speed > limit) razor.slip ??= { left: SLIP, peak: 0, hit }
+    razor.wait -= dt
+    if (razor.wait <= 0 && !isTalking(person) && (razor.speed > limit * 0.7 || razor.held > 3)) {
+      razor.wait = 7
+      person.mood = 'worried'
+      say(person, pick(NERVOUS), { seconds: 2 })
+    }
+  }
+  sound.scrape(shop.you, under.length > 0 && razor.speed > 0.02)
+
+  const { slip } = razor
+  if (slip) {
+    slip.left -= dt
+    slip.peak = Math.max(slip.peak, razor.speed)
+    // The throat is what counts if the blade got that far.
+    if (under.length && (hit.neck || !slip.hit.neck)) slip.hit = hit
+    if (slip.left <= 0) {
+      razor.slip = null
+      const deep = slip.hit.neck && slip.peak > STEADY.chop
+      const nick = { at: slip.hit.at.map((n) => Math.round(n * 1000) / 1000), neck: slip.hit.neck, deep }
+      stopCutting()
+      if (deep || person.whiskers.nicks.length < MAX_NICKS) {
+        wound(c, nick)
+        report(c, nick)
+      }
+      // A cut throat ends the shave.
+      if (deep) return
+    }
+  }
+
+  untilReport -= dt
+  if (untilReport > 0) return
+  untilReport = 0.12
+  if (link.online) link.ask({ t: 'tool', tool: 'razor', at: place?.map((n) => Math.round(n * 1000) / 1000) ?? null, spin: Math.round(spin * 100) / 100, on: input.cutting })
+  if (c.dirty && c.person.whiskers) report(c)
 }
 
 function useTool(dt) {
@@ -609,6 +808,7 @@ function watch(s, i, dt) {
   const cutting = !!c && s.on
   s.load = Math.max(0, (s.load ?? 0) - dt)
   sound.buzz(i, cutting && s.tool.name === 'trimmer', s.load, 0.3)
+  sound.scrape(i, cutting && s.tool.name === 'razor', 0.3)
   s.snip -= dt
   if (cutting && s.tool.name === 'scissors' && s.snip <= 0) {
     s.snip = 0.3
@@ -670,6 +870,9 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId)
   if (e.button === 0 && aim()) {
     input.cutting = true
+    razor.speed = 0
+    razor.x = pointer.x * camera.aspect * 0.5
+    razor.y = pointer.y * 0.5
     nextSnip = 0
   } else {
     input.dragging = true
@@ -713,8 +916,8 @@ const isHeld = (...codes) => codes.some((c) => held.has(c))
 addEventListener('keydown', (e) => {
   if ($('#hairbook').open) return
   held.add(e.code)
-  if (mode === 'cut' && e.code === 'Digit1') selectTool('scissors')
-  if (mode === 'cut' && e.code === 'Digit2') selectTool('trimmer')
+  if (mode === 'cut' && !shaving() && e.code === 'Digit1') selectTool('scissors')
+  if (mode === 'cut' && !shaving() && e.code === 'Digit2') selectTool('trimmer')
   if (mode === 'talk' && e.code === 'Escape') backToWaiting()
 })
 addEventListener('keyup', (e) => held.delete(e.code))
@@ -805,6 +1008,8 @@ function step(dt) {
       c.person.root.rotation.y = FACING_MIRROR + stations[c.chair].shown
     }
     c.person.update(dt)
+    spurt(c, dt)
+    if (c.ghost) rise(c, dt)
   }
   for (const w of walkers) w.person.update(dt)
   for (const person of leaving) person.update(dt)
@@ -815,9 +1020,9 @@ function step(dt) {
   clippings.update(dt)
   aimCamera(dt)
   camera.updateMatrixWorld()
-  if (mode === 'cut') useTool(dt)
+  if (mode === 'cut') shaving() ? useRazor(dt) : useTool(dt)
   if (shop) stations.forEach((s, i) => i !== shop.you && watch(s, i, dt))
-  updateBubbles(dt, camera, mode === 'cut' || mode === 'reveal' || mode === 'react' ? mine()?.person : null)
+  updateBubbles(dt, camera, mode === 'cut' || mode === 'reveal' || mode === 'react' ? (mine()?.ghost ?? mine()?.person) : null)
   updateTags()
 }
 
@@ -840,7 +1045,7 @@ function chatter() {
   if (waiting.length && Math.random() < 0.4) say(pick(waiting).person, pick(WAITING), { style: 'small' })
   else if (near.length) {
     const w = pick(near)
-    say(w.person, w.victim ? pick(['Don’t go in there.', 'It will grow back. It will grow back.', 'I used to have hair.']) : gossip(shop.rep), { style: 'small', quiet: true })
+    say(w.person, w.person.ghost ? pick(['Wooooo… ask for the scissors…', 'I only came in for a shave.', 'I can see through my own legs.', 'Boo. I suppose.']) : w.victim ? pick(['Don’t go in there.', 'It will grow back. It will grow back.', 'I used to have hair.']) : gossip(shop.rep), { style: 'small', quiet: true })
   }
 }
 
@@ -886,5 +1091,5 @@ renderer.setAnimationLoop((time) => {
 
 // Lets tests in the browser skip ahead. It is left out of the built game.
 if (import.meta.env.DEV) {
-  window.salonTest = { customers, walkers, leaving, stations, orbit, camera, renderer, lens, scene, step, link: () => link, shop: () => shop, posts: () => posts, mode: () => mode, mine }
+  window.salonTest = { customers, walkers, leaving, stations, orbit, razor, camera, renderer, lens, scene, step, link: () => link, shop: () => shop, posts: () => posts, mode: () => mode, mine }
 }

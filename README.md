@@ -6,6 +6,10 @@ Customers walk in off the street and sit down to wait. Call one over, and they
 will tell you what they want and show you a photo of it. Then you pick up the
 scissors or the trimmer, and it is entirely up to you what happens next.
 
+Some men come in for a close shave with a razor, and that takes a steady hand. If
+you go too fast, you cut them, and the blood runs down their neck. If you slip on
+the throat, their next review comes from beyond the grave.
+
 The shop is open from 9 to 5, which takes five minutes. Good haircuts build your
 reputation, which brings more customers who pay higher prices. Bad haircuts
 bring screaming. Everybody posts about you on Hairbook, with photos, and new
@@ -67,6 +71,7 @@ While you work on the game, run `npm run dev` beside `npm start`.
 | --- | --- |
 | Go over to a customer | Click on them |
 | Cut or shave | Hold the mouse button on their hair |
+| Shave a beard | Hold the mouse button on the foam and drag slowly. Lift the razor before your hand starts to shake |
 | Turn the chair | Drag beside their head, scroll, or press A and D |
 | Look from above | Drag up and down beside their head, or press W and S |
 | Change tool | Click on it, or press 1 for scissors and 2 for the trimmer |
@@ -85,6 +90,8 @@ It works with touch as well.
   send that number and the length of each strand of hair.
 - `src/hairPaths.js` works out how every strand of hair falls.
 - `src/styles.js` holds the haircuts that people ask for, and scores the results.
+- `src/beard.js` knows where a beard grows, what a razor does to it, and which way
+  blood runs. `src/whiskers.js` draws all of that.
 - `src/reputation.js` turns reputation into prices and customers.
 - `src/lines.js` holds everything that people say and post.
 - `src/hair.js`, `src/person.js`, `src/salon.js` and `src/tools.js` draw it all.

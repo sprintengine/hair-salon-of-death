@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { PATCHES, fullBeard, packBeard, unpackBeard } from './beard.js'
 import { unpackHair, makeLook } from './look.js'
 import { Person } from './person.js'
 import { reactionTo } from './reputation.js'
@@ -11,6 +12,8 @@ import { STYLES, targetsFor } from './styles.js'
 const SIZE = 240
 const BACKDROPS = ['#8fc1d4', '#f3d27a', '#b9d08b', '#cdb0e0', '#f2a08f', '#7fb8a4']
 const POSES = { thrilled: ['ecstatic', 'cheer'], pleased: ['happy', 'stand'], cross: ['angry', 'stand'], horrified: ['horror', 'clutch'] }
+
+const SMOOTH = { beard: packBeard(PATCHES.map(() => false)), nicks: [], foam: false }
 
 export class Studio {
   constructor(renderer) {
@@ -32,14 +35,21 @@ export class Studio {
     this.model.root.position.y = -50
   }
 
-  shoot(look, lengths, angles, { mood = 'happy', pose = 'stand', cape = false } = {}) {
-    const person = new Person(look)
+  shoot(look, lengths, angles, { mood = 'happy', pose = 'stand', cape = false, shave = null, ghost = false } = {}) {
+    const person = new Person(look, { shaving: !!shave })
     person.hair.setLengths(lengths)
     person.hair.closeUp(true)
     person.mood = mood
     person.pose = pose
     person.cape.visible = cape
     person.blinkAt = 9
+    if (shave) {
+      person.whiskers.foam = shave.foam
+      person.whiskers.shaveTo(unpackBeard(shave.beard, fullBeard()) ?? fullBeard())
+      shave.nicks.forEach((n) => person.whiskers.nick(n, true))
+      person.layBack(cape)
+    }
+    if (ghost) person.haunt()
     person.update(1)
     this.scene.add(person.root)
     this.scene.background.set(BACKDROPS[look.seed % BACKDROPS.length])
@@ -64,6 +74,7 @@ export class Studio {
 
   /** The photo that a customer holds up, from the front and from behind. */
   wish(look, styleId) {
+    if (styleId === 'shave') return this.shoot(look, look.strands.map((s) => s.length), [0.3, -0.8], { shave: SMOOTH })
     const style = STYLES.find((s) => s.id === styleId)
     return this.shoot(look, targetsFor(style, look.strands), [0.3, Math.PI - 0.55], { cape: true })
   }
@@ -84,8 +95,9 @@ export class Studio {
       const look = makeLook(post.seed)
       const initial = look.strands.map((s) => s.length)
       const [mood, pose] = POSES[reactionTo(post.score, post.cut)]
-      const before = this.shoot(look, initial, [0.3])
-      const after = this.shoot(look, unpackHair(post.hair, initial) ?? initial, [0.3], { mood, pose })
+      const { beard, nicks, dead } = post
+      const before = this.shoot(look, initial, [0.3], { shave: beard && { beard: packBeard(fullBeard()), nicks: [], foam: false } })
+      const after = this.shoot(look, unpackHair(post.hair, initial) ?? initial, [0.3], { mood, pose, ghost: dead, shave: beard && { beard, nicks, foam: true } })
       this.taken.set(post.id, [before, after].map((c) => c.toDataURL('image/jpeg', 0.85)))
     }
     ready(this.taken.get(post.id))

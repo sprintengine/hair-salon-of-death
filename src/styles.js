@@ -89,6 +89,20 @@ export const STYLES = [
     kinds: ['short', 'medium', 'afro'],
     target: () => 0,
   },
+  {
+    // This one is about the beard, so it has a razor and rules of its own in
+    // beard.js. Nobody gets it because of their hair.
+    id: 'shave',
+    name: 'Close Shave',
+    asks: [
+      'A close shave, please. As close as you dare.',
+      'Just the beard, please. I am quite attached to everything underneath it.',
+      'A proper cut-throat shave! That is just an old name for it, isn’t it?',
+      'Nice and smooth, please. And do mind the throat. I use it for breathing.',
+    ],
+    kinds: [],
+    target: () => keep,
+  },
 ]
 
 export function targetsFor(style, strands) {
