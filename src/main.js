@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { sound, startAudio, setMuted } from './audio.js'
 import { showHairbook, starRow } from './hairbook.js'
 import { CHAIRS, SEATS, SIDEWALK, STREET_END, WALK_IN, WALK_OVER, inFrontOf, waysIn, waysOut } from './layout.js'
 import { CLOSING, REMARKS, WAITING, gossip } from './lines.js'
+import { Lens } from './lens.js'
 import { FriendsLink, SoloLink } from './link.js'
 import { THIN_HAIR, makeLook, packHair, unpackHair } from './look.js'
 import { Person } from './person.js'
@@ -23,7 +25,10 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
 renderer.shadowMap.enabled = true
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 0.95
+const lens = new Lens(renderer)
 const scene = new THREE.Scene()
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+scene.environmentIntensity = 0.3
 const camera = new THREE.PerspectiveCamera(52, 1, 0.05, 90)
 const salon = buildSalon(scene)
 const clippings = new Clippings(scene)
@@ -495,6 +500,10 @@ function aimCamera(dt) {
   m.lookAt(view.position, view.look, camera.up)
   goalRotation.setFromRotationMatrix(m)
   const k = 1 - Math.exp(-dt * view.speed)
+  // A close shot has a softer background, as it does with a real lens.
+  const close = mode === 'cut' || mode === 'talk' || mode === 'reveal'
+  lens.focus += ((mode === 'title' ? 9 : mode === 'idle' ? 5.2 : camera.position.distanceTo(view.look)) - lens.focus) * k
+  lens.blur += ((close ? 1 : mode === 'react' ? 0.75 : 0.5) - lens.blur) * k
   camera.position.lerp(view.position, k)
   camera.quaternion.slerp(goalRotation, k)
 }
@@ -504,6 +513,7 @@ function resize() {
   camera.aspect = innerWidth / innerHeight
   camera.fov = camera.aspect < 1 ? 62 : 52
   camera.updateProjectionMatrix()
+  lens.resize(innerWidth, innerHeight)
 }
 addEventListener('resize', resize)
 resize()
@@ -830,10 +840,10 @@ renderer.setAnimationLoop((time) => {
   clock.update(time)
   step(Math.min(0.05, clock.getDelta()))
   studio.work()
-  renderer.render(scene, camera)
+  lens.render(scene, camera)
 })
 
 // Lets tests in the browser skip ahead. It is left out of the built game.
 if (import.meta.env.DEV) {
-  window.salonTest = { customers, walkers, leaving, stations, orbit, camera, renderer, step, link: () => link, shop: () => shop, posts: () => posts, mode: () => mode, mine }
+  window.salonTest = { customers, walkers, leaving, stations, orbit, camera, renderer, lens, scene, step, link: () => link, shop: () => shop, posts: () => posts, mode: () => mode, mine }
 }
