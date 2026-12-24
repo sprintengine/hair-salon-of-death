@@ -123,7 +123,8 @@ function aimCamera(dt) {
   } else if (mode === 'idle') {
     // A tall screen only has room for the waiting area.
     if (camera.aspect < 1) lookFrom(2.6, 2.1, -3.3, -3.2 - pointer.x * 0.5, 0.9, 0.6, 2.4)
-    else lookFrom(1.1, 2, -3.75, -0.9 - pointer.x * 2.4, 0.9 + pointer.y * 0.6, 2.4)
+    // The narrower the view is, the more it turns towards the seats.
+    else lookFrom(1.1, 2, -3.75, -0.5 - 2.8 / camera.aspect - pointer.x * 2.4, 0.9 + pointer.y * 0.6, 2.4)
     if (runnerTime > 0) {
       runnerTime -= dt
       runner.headPosition(view.look)
@@ -470,10 +471,7 @@ function customerUnderPointer() {
 const canvas = renderer.domElement
 canvas.addEventListener('pointerdown', (e) => {
   track(e)
-  if (mode === 'idle') {
-    const customer = customerUnderPointer()
-    if (customer) visit(customer)
-  } else if (mode === 'cut') {
+  if (mode === 'cut') {
     canvas.setPointerCapture(e.pointerId)
     if (e.button === 0 && aim()) {
       input.cutting = true
@@ -484,6 +482,14 @@ canvas.addEventListener('pointerdown', (e) => {
     input.x = e.clientX
     input.y = e.clientY
   }
+})
+// This waits for the whole click. Otherwise the end of a tap would land on the
+// button that has just appeared under the finger.
+canvas.addEventListener('click', (e) => {
+  if (mode !== 'idle') return
+  track(e)
+  const customer = customerUnderPointer()
+  if (customer) visit(customer)
 })
 canvas.addEventListener('pointermove', (e) => {
   track(e)
@@ -504,7 +510,7 @@ canvas.addEventListener('pointerup', release)
 canvas.addEventListener('pointercancel', release)
 canvas.addEventListener('pointerleave', () => (pointer.inside = false))
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
-canvas.addEventListener('wheel', (e) => (orbit.spin += e.deltaY * 0.003), { passive: true })
+canvas.addEventListener('wheel', (e) => mode === 'cut' && (orbit.spin += e.deltaY * 0.003), { passive: true })
 
 const tiltBy = (amount) => (orbit.tilt = Math.max(-0.25, Math.min(1.25, orbit.tilt + amount)))
 

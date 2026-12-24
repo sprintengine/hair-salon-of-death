@@ -141,6 +141,7 @@ export function baldness(roots, now, where = () => true) {
 /** Names what the customer actually got, which may not be what they wanted. */
 export function nameCut(style, score, roots, initial, now) {
   if (score >= 0.75) return style.name
+  if (score >= 0.5) return `Almost a ${style.name}`
   const bald = (where) => baldness(roots, now, where)
   const all = bald()
   const left = bald((r) => r[0] > 0.15)
@@ -150,9 +151,12 @@ export function nameCut(style, score, roots, initial, now) {
   const top = bald((r) => r[1] > 0.75)
   const low = bald((r) => r[1] < 0.35)
   if (all > 0.96) return 'The Full Egg'
-  if (Math.max(left, right) > 0.8 && Math.min(left, right) < 0.3) return 'The Half Egg'
+  if (Math.max(left, right) > 0.8 && Math.min(left, right) < 0.3) {
+    if (style.id !== 'half') return 'The Half Egg'
+    if (right > left) return 'The Wrong Half'
+  }
   if (middle > 0.75 && sides < 0.35) return 'The Runway'
-  if (sides > 0.8 && middle < 0.35) return 'The Surprise Mohawk'
+  if (style.id !== 'mohawk' && sides > 0.8 && middle < 0.35) return 'The Surprise Mohawk'
   if (top > 0.8 && low < 0.35) return 'The Monk'
   if (all > 0.6) return 'The Nearly Egg'
   if (all > 0.08) return 'The Moth Attack'

@@ -62,3 +62,14 @@ test('a better reputation brings faster customers and higher prices', () => {
   assert.ok(repChange(1) > 0 && repChange(0) < 0)
   assert.ok(titleFor(0) && titleFor(100))
 })
+
+test('nobody is shocked to get the shape that they asked for', () => {
+  const h = head(0.35)
+  const half = style('half')
+  const target = targetsFor(half, h.strands)
+  const leftShaved = h.initial.map((l, i) => (h.roots[i][0] > 0 ? 0 : l))
+  const name = nameCut(half, scoreCut(h.initial, target, leftShaved), h.roots, h.initial, leftShaved)
+  assert.match(name, /Half Shave/)
+  const rightShaved = h.initial.map((l, i) => (h.roots[i][0] < 0 ? 0 : l))
+  assert.equal(nameCut(half, 0, h.roots, h.initial, rightShaved), 'The Wrong Half')
+})

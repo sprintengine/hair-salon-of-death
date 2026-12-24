@@ -25,6 +25,7 @@ export const REMARKS = [
 const BY_CUT = {
   'The Full Egg': ['WHAT IS THIS?! I AM AN EGG!', 'WHERE IS IT?! WHERE IS MY HAIR?!', 'I ASKED FOR A HAIRCUT, NOT A HEAD!', 'MY HEAD IS A KNEE!'],
   'The Half Egg': ['WHY IS THERE ONLY HALF?!', 'DID YOU GET BORED?!', 'I CAN ONLY BE SEEN FROM ONE SIDE NOW!'],
+  'The Wrong Half': ['MY LEFT! MY OTHER LEFT!', 'THAT WAS THE HALF THAT I LIKED!'],
   'The Runway': ['A PLANE COULD LAND ON THIS!', 'YOU MOWED ME! YOU MOWED ME LIKE A LAWN!'],
   'The Monk': ['I DID NOT TAKE ANY VOWS!', 'WHY DO I LOOK LIKE A MONK?!'],
   'The Surprise Mohawk': ['I HAVE A FUNERAL TODAY!', 'I AM AN ACCOUNTANT!'],
@@ -35,8 +36,8 @@ const BY_CUT = {
 
 export function reactionLine(score, cut) {
   if (score >= 0.75) return pick(['I LOVE IT! I look like a film star!', 'Oh my goodness, I am GORGEOUS!', 'I am going to walk past my ex’s house. TWICE.', 'You are an artist!'])
-  if (BY_CUT[cut]) return pick(BY_CUT[cut])
   if (score >= 0.5) return pick(['That is quite nice, actually.', 'Good! I think. Yes. Good.', 'My mum will like it.'])
+  if (BY_CUT[cut]) return pick(BY_CUT[cut])
   if (score >= 0.3) return pick(['It is… a haircut.', 'I will be wearing a hat for a while.', 'Did you look at the photo at all?'])
   return pick(['What… what is this?', 'I am telling EVERYONE about this!', 'I had a photo! I SHOWED you a photo!', 'My lawyer has better hair than this!'])
 }
