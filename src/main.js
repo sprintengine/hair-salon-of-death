@@ -415,7 +415,7 @@ function together() {
         hint('The connection dropped. Trying again…')
       },
       onNo(why) {
-        const text = { gone: 'That shop has closed for good.', full: 'All four chairs in that shop are taken.', busy: 'The server has no room for another shop.', offline: 'The server for shared shops cannot be reached.' }[why]
+        const text = { gone: 'That shop has closed for good.', full: 'All four chairs in that shop are taken.', busy: 'The server has no room for another shop.', idle: 'You were away for a long time, so you have left the shop.', offline: 'The server for shared shops cannot be reached.' }[why]
         if (!shop) {
           $('#alone').disabled = $('#together').disabled = false
           history.replaceState(null, '', location.pathname)

@@ -11,6 +11,10 @@ const KEEP_EMPTY = 60 * 60 * 1000
 const KEEP_UNUSED = 60 * 1000
 /** The game says that it is still here every 20 seconds, or less often in a hidden tab. */
 const SILENCE = 150 * 1000
+/** How long somebody may do nothing. A forgotten tab would keep the shop awake, which costs money. */
+const IDLE = 20 * 60 * 1000
+/** How long a new connection may take to say which shop it wants. */
+const HELLO = 10 * 1000
 
 export default {
   async fetch(request, env) {
@@ -60,7 +64,9 @@ export class Shop extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url)
     if (url.searchParams.has('new') && !this.room) this.open(url.pathname.slice(1))(null)
-    if (this.room) this.ctx.storage.setAlarm(Date.now() + KEEP_EMPTY)
+    // Refused before it can keep anything awake.
+    if (!this.room) return refuse('gone')
+    this.ctx.storage.setAlarm(Date.now() + KEEP_EMPTY)
 
     const [theirs, ours] = Object.values(new WebSocketPair())
     ours.accept()
@@ -69,11 +75,12 @@ export class Shop extends DurableObject {
       close: () => this.shut(ours),
       find: () => this.room ?? 'gone',
     })
-    this.doors.set(ours, { door, heard: Date.now() })
+    this.doors.set(ours, { door, heard: Date.now(), busy: Date.now(), since: Date.now() })
     ours.addEventListener('message', ({ data }) => {
       const entry = this.doors.get(ours)
       if (!entry || typeof data !== 'string') return
       entry.heard = Date.now()
+      if (data !== '{"t":"here"}') entry.busy = entry.heard
       door.hear(data)
     })
     ours.addEventListener('close', () => this.shut(ours))
@@ -103,7 +110,10 @@ export class Shop extends DurableObject {
       const now = Date.now()
       this.room?.tick(Math.min(0.5, (now - last) / 1000))
       last = now
-      for (const [ws, { heard }] of this.doors) if (now - heard > SILENCE) this.shut(ws)
+      for (const [ws, { door, heard, busy, since }] of this.doors) {
+        if (now - heard > SILENCE || (!door.room && now - since > HELLO)) this.shut(ws)
+        else if (now - busy > IDLE) door.refuse('idle')
+      }
       // Stopping lets Cloudflare put an empty shop to sleep, which costs nothing.
       if (!this.doors.size && (this.room?.emptyFor ?? 60) > 30) {
         clearInterval(this.timer)

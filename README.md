@@ -54,8 +54,10 @@ npx wrangler deploy
 
 `wrangler.jsonc` holds the settings, and `cloudflare.js` does what `server.js`
 does elsewhere. Every shared shop is a Durable Object of its own. It saves its
-money, reputation and posts, so a shop survives an update, but the day starts
-again.
+money, reputation and posts, but not the day. If everybody leaves for a few
+minutes, or you deploy an update, the shop opens again at 9 o'clock. Somebody who
+does nothing for 20 minutes is asked to leave, so that a forgotten tab costs
+nothing.
 
 While you work on the game, run `npm run dev` beside `npm start`.
 
