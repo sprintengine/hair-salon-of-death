@@ -302,15 +302,15 @@ function finish() {
     const good = score >= 0.5
     if (score >= 0.75) {
       person.mood = 'ecstatic'
-      sound.cheer(person.voice)
+      sound.cheer()
     } else if (good) {
       person.mood = 'happy'
     } else if (score >= 0.3 || cut === 'The Absolutely Nothing') {
       person.mood = 'angry'
-      sound.grumble(person.voice)
+      sound.grumble(person)
     } else {
       person.mood = 'horror'
-      sound.scream(person.voice)
+      sound.scream(person)
     }
     // The photo should show the reaction, so it waits for the face to change.
     after(0.35, () => {

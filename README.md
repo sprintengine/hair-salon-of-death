@@ -42,6 +42,7 @@ It works with touch as well.
 - `src/styles.js` holds the haircuts that people ask for, and scores the results.
 - `src/reputation.js` turns reputation into prices and customers.
 - `src/person.js`, `src/salon.js` and `src/tools.js` build what you see.
+- `src/audio.js` plays the sounds in `src/sounds`, which are all in the public domain.
 - `src/main.js` runs the game.
 
 `npm test` checks the scoring and the reputation rules.
