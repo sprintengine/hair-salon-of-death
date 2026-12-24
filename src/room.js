@@ -56,7 +56,12 @@ export class Room {
     let i = token ? this.players.findIndex((p) => p?.token === token) : -1
     if (i < 0) {
       i = this.players.findIndex((p) => !p)
-      if (i < 0) return null
+      if (i < 0) {
+        // Somebody who has been away for a while gives up their chair.
+        i = this.players.findIndex((p) => !p.send && p.away > GRACE)
+        if (i < 0) return null
+        this.leave(i)
+      }
       this.players[i] = { token: this.makeToken(), name: BARBERS[i], ready: false }
     }
     const p = this.players[i]
@@ -193,7 +198,7 @@ export class Room {
     this.today.earned += paid
     this.today.cuts++
     const post = {
-      id: `${this.day}-${c.id}`,
+      id: `${this.day}-${newSeed()}`,
       day: this.day,
       clock: this.clock,
       seed: c.seed,
@@ -214,7 +219,9 @@ export class Room {
   }
 
   save() {
-    const { day, rep, money, posts, days } = this
+    const { rep, money, posts, days } = this
+    // Once a day is over, the next visit starts with the day after it.
+    const day = this.phase === 'closed' ? this.day + 1 : this.day
     this.onSave?.({ day, rep, money, posts, days })
   }
 

@@ -65,6 +65,7 @@ let posts = []
 const customers = new Map()
 let mode = 'title'
 let visiting = null
+let dropped = false
 
 const mine = () => {
   if (shop) for (const c of customers.values()) if (c.chair === shop.you) return c
@@ -281,6 +282,8 @@ function hear(message) {
     const first = !shop
     const wasClosed = shop?.phase === 'closed'
     shop = message
+    if (dropped) hint(null)
+    dropped = false
     if (first) salon.lamp.position.x = CHAIRS[shop.you].x - 0.6
     stations.forEach(({ barber, tag }, i) => {
       const p = shop.players[i]
@@ -394,7 +397,11 @@ function begin(next) {
 function together() {
   begin(
     new FriendsLink(new URLSearchParams(location.search).get('shop'), {
-      onLost: () => shop && hint('The connection dropped. Trying again…'),
+      onLost() {
+        if (!shop) return
+        dropped = true
+        hint('The connection dropped. Trying again…')
+      },
       onNo(why) {
         const text = { gone: 'That shop has closed for good.', full: 'All four chairs in that shop are taken.', busy: 'The server has no room for another shop.', offline: 'The server for shared shops cannot be reached.' }[why]
         if (!shop) {
@@ -558,12 +565,11 @@ function useTool(dt) {
     }
   }
 
-  if (!link.online) return
   untilReport -= dt
   if (untilReport > 0) return
   untilReport = 0.12
   const at = hit ? hit.point.toArray().map((n) => Math.round(n * 1000) / 1000) : null
-  link.ask({ t: 'tool', tool: tool.name, at, spin: Math.round(spin * 100) / 100, on: input.cutting })
+  if (link.online) link.ask({ t: 'tool', tool: tool.name, at, spin: Math.round(spin * 100) / 100, on: input.cutting })
   if (c.dirty) link.ask({ t: 'hair', hair: packHair(hair.lengths) })
   c.dirty = false
 }
@@ -738,6 +744,8 @@ if (new URLSearchParams(location.search).has('shop')) $('#together').textContent
 let untilChatter = 5
 
 function step(dt) {
+  // Reading Hairbook stops everything when you are alone.
+  if (shop && !link.online && $('#hairbook').open && shop.phase !== 'closed') return
   for (const t of later.splice(0)) {
     t.seconds -= dt
     if (t.seconds <= 0) t.run()
@@ -745,12 +753,8 @@ function step(dt) {
   }
 
   if (shop) {
-    // Reading Hairbook stops the clock when you are alone.
-    const paused = !link.online && $('#hairbook').open && shop.phase !== 'closed'
-    if (!paused) {
-      link.tick(dt)
-      if (shop.phase !== 'closed') shop.clock = Math.min(DAY, shop.clock + dt)
-    }
+    link.tick(dt)
+    if (shop.phase !== 'closed') shop.clock = Math.min(DAY, shop.clock + dt)
     $('#clock').textContent = shop.phase === 'closing' ? 'Last cut!' : timeOf(shop.clock, DAY)
     $('#clock').classList.toggle('late', shop.phase === 'closing')
     untilChatter -= dt

@@ -26,6 +26,8 @@ export const followers = (posts) => 12 + sum(posts, (p) => p.likes)
 
 export function showHairbook(shop, posts, studio) {
   const page = $('#hairbook')
+  // A new post must not move the one that somebody is reading.
+  const belowTop = page.open && page.scrollTop > 0 ? page.scrollHeight - page.scrollTop : null
   const closed = shop.phase === 'closed'
   page.classList.toggle('evening', closed)
   $('#close-hairbook').hidden = closed
@@ -40,7 +42,7 @@ export function showHairbook(shop, posts, studio) {
   feed.replaceChildren(...[...posts].reverse().map((p) => card(p, studio)))
   if (!posts.length) feed.append(el('p', 'empty', 'Nobody has posted about you yet. Give them a reason.'))
   if (!page.open) page.showModal()
-  page.scrollTop = 0
+  page.scrollTop = belowTop === null ? 0 : page.scrollHeight - belowTop
 }
 
 function summary(shop, posts) {

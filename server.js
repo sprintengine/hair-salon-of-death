@@ -14,6 +14,8 @@ const ROOMS = Number(process.env.ROOMS ?? 20)
 const FILES = join(fileURLToPath(new URL('.', import.meta.url)), 'dist')
 /** How long an empty shop is kept, in seconds, so that friends can come back. */
 const KEEP_EMPTY = 60 * 60
+/** The same for a shop where nobody has had a haircut yet. */
+const KEEP_UNUSED = 60
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.mp3': 'audio/mpeg' }
 const web = createServer(async (req, res) => {
@@ -80,7 +82,8 @@ sockets.on('connection', (ws) => {
     }
     if (room) return room.hear(token, ask)
     if (ask?.t !== 'join') return
-    const to = ask.code ? rooms.get(String(ask.code).toUpperCase()) : newRoom()
+    if (ask.code && typeof ask.code !== 'string') return
+    const to = ask.code ? rooms.get(ask.code.toUpperCase()) : newRoom()
     if (!to) return refuse(ask.code ? 'gone' : 'busy')
     token = to.join(send, typeof ask.token === 'string' ? ask.token : null)
     if (!token) return refuse('full')
@@ -95,7 +98,7 @@ setInterval(() => {
   last = now
   for (const [code, room] of rooms) {
     room.tick(dt)
-    if (room.emptyFor > KEEP_EMPTY) rooms.delete(code)
+    if (room.emptyFor > (room.posts.length ? KEEP_EMPTY : KEEP_UNUSED)) rooms.delete(code)
   }
 }, 50)
 

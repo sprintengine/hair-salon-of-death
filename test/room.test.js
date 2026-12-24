@@ -113,3 +113,21 @@ test('a fifth person does not fit, and nonsense is ignored', () => {
   for (const ask of [null, 7, {}, { t: 'call' }, { t: 'hair', hair: 9 }, { t: 'done' }, { t: 'tool', at: 'x' }]) a.ask(ask)
   run(room, 1)
 })
+
+test('friends who all left can come back later without their old tokens', () => {
+  const { room, barbers } = shop(4)
+  for (const b of barbers) room.lost(b.token, b.send)
+  assert.equal(room.join(() => {}), null, 'their chairs are kept for a moment')
+  run(room, 20)
+  assert.ok(enter(room).token)
+})
+
+test('closing the game after a day has ended starts the next day', () => {
+  let saved = null
+  const room = new Room({ onSave: (data) => (saved = JSON.parse(JSON.stringify(data))) })
+  enter(room)
+  until(room, () => room.phase === 'closed')
+  const again = new Room({ saved })
+  assert.equal(again.day, 2)
+  assert.deepEqual(again.days.map((d) => d.day), [1])
+})
