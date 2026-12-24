@@ -13,18 +13,23 @@
     <div id="bubbles" aria-live="polite"></div>
 
     <header id="hud" hidden>
+      <strong id="clock"></strong>
       <div class="rep">
         <strong id="rep-title"></strong>
         <div class="bar"><i id="rep-bar"></i></div>
       </div>
       <strong id="money"></strong>
       <nav>
-        <button id="open-wall" class="chip"></button>
+        <button id="invite" class="chip" hidden></button>
+        <button id="open-hairbook" class="chip">Hairbook</button>
         <button id="mute" class="chip" aria-label="Turn the sound off">🔊</button>
       </nav>
     </header>
 
-    <button id="start" class="big">Open the shop</button>
+    <div id="start" class="actions">
+      <button id="alone" class="big">Open the shop</button>
+      <button id="together" class="chip">Work with friends</button>
+    </div>
     <p id="hint" hidden></p>
 
     <div id="talk" class="actions" hidden>
@@ -46,11 +51,27 @@
 
     <div id="result" role="status" hidden></div>
 
-    <dialog id="wall">
-      <button id="close-wall" class="chip" aria-label="Close">✕</button>
-      <h2>Wall of Victims</h2>
-      <div id="cards"></div>
+    <dialog id="hairbook" aria-label="Hairbook">
+      <header>
+        <strong>hairbook</strong>
+        <button id="close-hairbook" class="chip" aria-label="Close">✕</button>
+      </header>
+      <div class="columns">
+        <aside>
+          <section id="hb-summary"></section>
+          <section class="profile">
+            <div class="cover">✂️</div>
+            <h3>Hair Salon of Death</h3>
+            <p id="hb-title"></p>
+            <p id="hb-followers"></p>
+            <div id="hb-days"></div>
+          </section>
+          <button id="tomorrow" class="big"></button>
+        </aside>
+        <main id="feed"></main>
+      </div>
     </dialog>
+    <div id="tags" aria-hidden="true"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

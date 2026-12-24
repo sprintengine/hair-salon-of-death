@@ -1,11 +1,10 @@
 import * as THREE from 'three'
-import { HEAD, SEG, scalpRoots, strandPath } from './hairPaths.js'
+import { HEAD, SEG } from './hairPaths.js'
+import { FULL_HAIR } from './look.js'
 
 const strandGeometry = new THREE.CylinderGeometry(0.8, 1, 1, 5, 1)
 strandGeometry.translate(0, 0.5, 0)
 const UP = new THREE.Vector3(0, 1, 0)
-
-const LENGTHS = { long: [0.48, 0.6], medium: [0.3, 0.38], short: [0.1, 0.14], afro: [0.16, 0.24] }
 
 const v1 = new THREE.Vector3()
 const v2 = new THREE.Vector3()
@@ -15,22 +14,16 @@ const c1 = new THREE.Color()
 
 /** A head of hair that can be cut anywhere along any strand. */
 export class Hair {
-  constructor({ kind, wavy = false, color, density = 640 }) {
+  /** `look` comes from makeLook, and says where every strand goes. */
+  constructor({ kind, hair, density, strands, segments }) {
     this.kind = kind
-    this.color = new THREE.Color(color)
-    this.roots = scalpRoots(density)
-    const [min, max] = LENGTHS[kind]
-    const base = min + Math.random() * (max - min)
-    const thick = 0.0135 * Math.sqrt(640 / density) * (kind === 'afro' ? 1.35 : 1)
-    this.maxSegments = Math.ceil((base * 1.08) / SEG)
-    const shape = kind === 'afro' ? 'afro' : kind === 'short' ? 'spiky' : wavy ? 'wavy' : 'straight'
-    this.strands = this.roots.map((root) => ({
-      root,
-      length: base * (0.96 + Math.random() * 0.12),
-      points: strandPath(root, shape, this.maxSegments, Math.random),
-    }))
-    this.initial = this.strands.map((s) => s.length)
+    this.color = new THREE.Color(hair)
+    this.strands = strands
+    this.roots = strands.map((s) => s.root)
+    this.maxSegments = segments
+    this.initial = strands.map((s) => s.length)
     this.lengths = this.initial.slice()
+    const thick = 0.0135 * Math.sqrt(FULL_HAIR / density) * (kind === 'afro' ? 1.35 : 1)
 
     const slots = this.strands.length * this.maxSegments
     this.matrices = new Float32Array(slots * 16)
@@ -82,6 +75,13 @@ export class Hair {
   setLengths(lengths) {
     this.lengths = lengths.slice()
     this.rebuild()
+  }
+
+  /** Cuts the hair down to `lengths`, and returns the points that fell off. */
+  cutTo(lengths) {
+    const cuts = new Map()
+    lengths.forEach((l, i) => l < this.lengths[i] && cuts.set(i, l))
+    return this.apply(cuts, 0)
   }
 
   /** Where a ray in head space first meets the hair or the head. */

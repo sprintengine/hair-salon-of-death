@@ -10,7 +10,7 @@ const versions = {}
 const lastPlayed = {}
 let ctx = null
 let out = null
-let buzz = null
+const trimmers = {}
 let muted = false
 
 export function startAudio() {
@@ -68,13 +68,13 @@ function loop(name, volume) {
 }
 
 export const sound = {
-  snip: () => play('snip', 0.9),
+  snip: (near = 1) => play('snip', 0.9 * near),
   bell: () => play('bell', 0.7),
   cash: () => play('cash', 0.8),
-  cheer: () => play('cheer', 0.8),
+  cheer: (near = 1) => play('cheer', 0.8 * near),
   // The recordings are all of men, so a woman's grumble is played higher.
-  grumble: (person) => play('grumble', 1, person.woman ? 1.35 : 1),
-  scream: (person) => play(person.woman ? 'screamf' : 'screamm', 1.2),
+  grumble: (person, near = 1) => play('grumble', near, person.woman ? 1.35 : 1),
+  scream: (person, near = 1) => play(person.woman ? 'screamf' : 'screamm', 1.2 * near),
   /** Gibberish that matches the length of what is being said. */
   talk(text, pitch) {
     if (!ctx) return
@@ -84,11 +84,12 @@ export const sound = {
       tone('triangle', f, f * (0.85 + Math.random() * 0.3), ctx.currentTime + i * 0.085, 0.075, 0.2, 0.012)
     }
   },
-  /** The trimmer runs until it is told to stop, and strains on real hair. */
-  buzz(on, load = 0) {
-    if (on && !buzz && versions.trimmer) buzz = loop('trimmer', 0)
+  /** Each chair has its own trimmer, which strains on real hair. */
+  buzz(chair, on, load = 0, near = 1) {
+    if (on && !trimmers[chair] && versions.trimmer) trimmers[chair] = loop('trimmer', 0)
+    const buzz = trimmers[chair]
     if (!buzz) return
-    buzz.gain.gain.setTargetAtTime(on ? 0.6 : 0, ctx.currentTime, 0.025)
+    buzz.gain.gain.setTargetAtTime(on ? 0.6 * near : 0, ctx.currentTime, 0.025)
     if (on) buzz.node.playbackRate.setTargetAtTime(load ? 0.86 : 1, ctx.currentTime, 0.04)
   },
 }
