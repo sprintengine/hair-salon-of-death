@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { PATCHES, packBeard } from '../src/beard.js'
 import { makeLook, packHair, unpackHair } from '../src/look.js'
 import { DAY, OVERTIME, Room } from '../src/room.js'
 
@@ -130,4 +131,65 @@ test('closing the game after a day has ended starts the next day', () => {
   const again = new Room({ saved })
   assert.equal(again.day, 2)
   assert.deepEqual(again.days.map((d) => d.day), [1])
+})
+
+/** Gets the first barber a man with a beard, who is in the chair. */
+function shaving(people) {
+  const all = shop(people)
+  all.room.untilShave = 0
+  until(all.room, () => waiting(all.room).length === 1)
+  const c = waiting(all.room)[0]
+  all.barbers[0].ask({ t: 'call', id: c.id })
+  until(all.room, () => c.state === 'chair')
+  return { ...all, c }
+}
+
+test('a shave comes along every few customers, and it is always a man', () => {
+  const { room } = shop()
+  const seen = []
+  for (let i = 0; i < 40; i++) {
+    room.customers = []
+    room.arrive()
+    const [c] = room.customers
+    seen.push(!!c.beard)
+    assert.equal(!!c.beard, c.style.id === 'shave')
+    if (c.beard) assert.equal(c.look.woman, false)
+  }
+  assert.equal(seen[0], false, 'the first customer wants a haircut')
+  assert.equal(seen[1], true)
+  assert.ok(!seen.join().includes('false,false,false,false'))
+})
+
+test('friends see the shave, and so does somebody who comes in late', () => {
+  const { room, barbers: [a, b], c } = shaving(2)
+  const smooth = packBeard(PATCHES.map(() => false))
+  b.ask({ t: 'shave', left: smooth })
+  assert.ok(c.beard.every(Boolean), 'nobody else can touch him')
+  a.ask({ t: 'shave', left: smooth, nicks: [{ at: [0.1, -0.1, 0.12], neck: false, deep: true }] })
+  // The same cut arrives again after a lost connection, and still counts once.
+  a.ask({ t: 'shave', left: smooth, nicks: [{ at: [0.1, -0.1, 0.12], neck: false, deep: true }] })
+  assert.equal(c.state, 'chair', 'a cheek does not kill anybody')
+  assert.equal(b.last('shave').left, smooth)
+  assert.equal(enter(room).last('shave').nicks.length, 1)
+  a.ask({ t: 'done' })
+  until(room, () => b.last('result'))
+  const { post, paid } = b.last('result')
+  assert.equal(post.cut, 'Close Shave')
+  assert.equal(post.dead, false)
+  assert.ok(paid > 0)
+})
+
+test('a cut throat ends the shave at once, and he still posts about it', () => {
+  const { room, barbers: [a], c } = shaving(1)
+  const before = room.rep
+  a.ask({ t: 'shave', left: 'nonsense', nicks: [{ at: [0, -0.26, 0.07], neck: true, deep: true }] })
+  assert.equal(c.state, 'reveal')
+  a.ask({ t: 'done' })
+  until(room, () => a.last('result'))
+  const { post, paid } = a.last('result')
+  assert.equal(post.cut, 'The Final Shave')
+  assert.equal(post.dead, true)
+  assert.equal(paid, 0)
+  assert.equal(room.rep, before - 20)
+  until(room, () => !room.customers.includes(c))
 })

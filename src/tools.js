@@ -39,6 +39,20 @@ export class Tool {
     add(this.trimmer, new THREE.BoxGeometry(0.014, 0.032, 0.01), grip, 0, -0.1, 0.021)
     this.group.add(this.trimmer)
 
+    this.razor = new THREE.Group()
+    // The edge of the blade is along the bottom.
+    const blade = add(this.razor, new THREE.CylinderGeometry(0.0245, 0.0245, 0.095, 3), metal, 0, 0.0245)
+    blade.geometry.rotateY(Math.PI / 2).scale(1, 1, 0.22).rotateZ(Math.PI / 2).rotateX(Math.PI)
+    blade.geometry.computeVertexNormals()
+    const neck = add(this.razor, new THREE.CylinderGeometry(0.0042, 0.0055, 0.05, 8), metal, 0.067, 0.031)
+    neck.rotation.z = Math.PI / 2
+    const handle = add(this.razor, new THREE.CapsuleGeometry(0.0105, 0.13, 5, 12), grip, 0.118, 0.098)
+    handle.rotation.z = -0.42
+    handle.scale.z = 0.75
+    add(this.razor, new THREE.SphereGeometry(0.0085, 12, 10), metal, 0.09, 0.034)
+    this.group.add(this.razor)
+
+    this.level = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, 0.08))
     this.tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.65, 0, 0.75, 'ZXY'))
     this.open = 1
     this.select('scissors')
@@ -48,11 +62,12 @@ export class Tool {
     this.name = name
     this.scissors.visible = name === 'scissors'
     this.trimmer.visible = name === 'trimmer'
+    this.razor.visible = name === 'razor'
   }
 
   place(point, camera, buzzing) {
     this.group.position.copy(point)
-    this.group.quaternion.copy(camera.quaternion).multiply(this.tilt)
+    this.group.quaternion.copy(camera.quaternion).multiply(this.name === 'razor' ? this.level : this.tilt)
     if (buzzing && this.name === 'trimmer') {
       this.group.position.x += (Math.random() - 0.5) * 0.004
       this.group.position.y += (Math.random() - 0.5) * 0.004
@@ -69,6 +84,8 @@ export class Tool {
   }
 }
 
+const aim = new THREE.Vector3()
+const turn = new THREE.Quaternion()
 const GRAVITY = 5
 const MAX = 2600
 
@@ -91,7 +108,8 @@ export class Clippings {
     scene.add(this.mesh)
   }
 
-  drop(points, matrix, color) {
+  /** `spurt` throws the bits in one direction, in the same space as the points. */
+  drop(points, matrix, color, spurt = null) {
     const step = Math.max(1, Math.ceil(points.length / 45))
     for (let n = 0; n < points.length; n += step) {
       const i = this.next
@@ -99,6 +117,7 @@ export class Clippings {
       const bit = (this.bits[i] ??= { p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler() })
       bit.p.fromArray(points[n]).applyMatrix4(matrix)
       bit.v.set((Math.random() - 0.5) * 1.1, Math.random() * 0.8, (Math.random() - 0.5) * 1.1)
+      if (spurt) bit.v.multiplyScalar(0.5).add(aim.copy(spurt).multiplyScalar(0.6 + Math.random() * 0.6).applyQuaternion(turn.setFromRotationMatrix(matrix)))
       bit.r.set(Math.random() * 6, Math.random() * 6, Math.random() * 6)
       bit.floor = 0.012 + Math.random() * 0.03
       this.falling.add(i)

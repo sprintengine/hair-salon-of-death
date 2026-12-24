@@ -1,8 +1,9 @@
-import { GREETINGS, greeting, reactionLine, writePost } from './lines.js'
+import { MAX_NICKS, fullBeard, nameShave, packBeard, readNick, scoreShave, unpackBeard } from './beard.js'
+import { GREETINGS, greeting, reactionLine, shaveLine, writePost, writeShavePost } from './lines.js'
 import { SEATS, WALK_IN, WALK_OVER, secondsFor, waysIn } from './layout.js'
 import { makeLook, packHair, unpackHair } from './look.js'
 import { newSeed, pick } from './random.js'
-import { START_REPUTATION, arrivalGap, clampRep, payment, reactionTo, repChange } from './reputation.js'
+import { DEATH, START_REPUTATION, arrivalGap, clampRep, payment, reactionTo, repChange } from './reputation.js'
 import { STYLES, nameCut, scoreCut, targetsFor } from './styles.js'
 
 export const PLAYERS = 4
@@ -12,6 +13,9 @@ export const DAY = 300
 export const OVERTIME = 45
 const REVEAL = 1.5
 const REACT = 3.3
+/** How long everybody stares when a throat has been cut, and how long the ghost takes. */
+const GASP = 2.8
+const HAUNT = 5
 const GRACE = 15
 const KEEP_POSTS = 60
 const KEEP_DAYS = 14
@@ -38,6 +42,8 @@ export class Room {
     this.openUp()
     // The very first customer should not keep a new player waiting.
     this.untilCustomer = 0.5
+    // How many haircuts come before the next shave.
+    this.untilShave = 1
   }
 
   openUp() {
@@ -70,7 +76,9 @@ export class Room {
     this.tell(p, { t: 'posts', posts: this.posts })
     this.share()
     for (const c of this.customers) {
-      if (c.chair !== null) this.tell(p, { t: 'hair', id: c.id, hair: packHair(c.lengths) })
+      if (c.chair === null) continue
+      this.tell(p, { t: 'hair', id: c.id, hair: packHair(c.lengths) })
+      if (c.beard) this.tell(p, beardOf(c))
     }
     return p.token
   }
@@ -127,9 +135,11 @@ export class Room {
       if (mine?.state !== 'chair') return
       const at = Array.isArray(ask.at) && ask.at.length === 3 && ask.at.every((n) => Number.isFinite(n) && Math.abs(n) < 5) ? ask.at : null
       const spin = Number.isFinite(ask.spin) ? ask.spin : 0
-      this.tellAll({ t: 'tool', chair: you, tool: ask.tool === 'trimmer' ? 'trimmer' : 'scissors', at, spin, on: !!ask.on }, p)
+      this.tellAll({ t: 'tool', chair: you, tool: ['trimmer', 'razor'].includes(ask.tool) ? ask.tool : 'scissors', at, spin, on: !!ask.on }, p)
     } else if (ask.t === 'hair') {
       if (mine?.state === 'chair' && this.cut(mine, ask.hair)) this.tellAll({ t: 'hair', id: mine.id, hair: ask.hair }, p)
+    } else if (ask.t === 'shave') {
+      if (mine?.state === 'chair' && mine.beard) this.shave(mine, ask, p)
     } else if (ask.t === 'done') {
       if (mine?.state !== 'chair') return
       if (this.cut(mine, ask.hair)) this.tellAll({ t: 'hair', id: mine.id, hair: ask.hair }, p)
@@ -150,11 +160,13 @@ export class Room {
     const taken = new Set(this.customers.filter((c) => c.state === 'arriving' || c.state === 'waiting').map((c) => c.seat))
     const seat = SEATS.findIndex((_, i) => !taken.has(i))
     if (seat < 0) return
-    const seed = newSeed()
+    const shave = this.untilShave-- <= 0
+    if (shave) this.untilShave = 1 + Math.floor(Math.random() * 3)
+    const seed = shave ? seedOfBeard() : newSeed()
     const look = makeLook(seed)
     const side = Math.random() < 0.5 ? -1 : 1
     const styles = STYLES.filter((s) => s.kinds.includes(look.kind) && s.id !== this.lastStyle)
-    const style = pick(styles)
+    const style = shave ? STYLES.find((s) => s.id === 'shave') : pick(styles)
     this.lastStyle = style.id
     this.customers.push({
       id: this.nextId++,
@@ -165,6 +177,8 @@ export class Room {
       style,
       target: targetsFor(style, look.strands),
       lengths: look.strands.map((s) => s.length),
+      beard: shave ? fullBeard() : null,
+      nicks: [],
       chair: null,
       state: 'arriving',
       left: secondsFor(waysIn.street(seat, side), WALK_IN),
@@ -180,6 +194,20 @@ export class Room {
     return true
   }
 
+  /** Somebody has moved a razor, and it may have slipped. They always send every cut. */
+  shave(c, { left, nicks }, by) {
+    c.beard = unpackBeard(left, c.beard) ?? c.beard
+    for (const nick of Array.isArray(nicks) ? nicks.slice(c.nicks.length, MAX_NICKS + 1) : []) {
+      const cut = readNick(nick)
+      if (cut) c.nicks.push(cut)
+    }
+    this.tellAll(beardOf(c), by)
+    if (!c.nicks.some((n) => n.deep)) return
+    this.finish(c)
+    c.left = GASP
+    this.share()
+  }
+
   finish(customer) {
     customer.state = 'reveal'
     customer.left = REVEAL
@@ -187,12 +215,9 @@ export class Room {
 
   /** Works out what the customer thinks, and tells the whole town. */
   judge(c) {
-    const initial = c.look.strands.map((s) => s.length)
-    const roots = c.look.strands.map((s) => s.root)
-    const score = scoreCut(initial, c.target, c.lengths)
-    const cut = nameCut(c.style, score, roots, initial, c.lengths)
+    const { score, cut, dead = false, ...words } = c.beard ? judgeShave(c) : judgeCut(c)
     const paid = payment(score, this.rep)
-    const change = clampRep(this.rep + repChange(score)) - this.rep
+    const change = clampRep(this.rep + (dead ? DEATH : repChange(score))) - this.rep
     this.rep += change
     this.money += paid
     this.today.earned += paid
@@ -208,12 +233,12 @@ export class Room {
       hair: packHair(c.lengths),
       score,
       cut,
-      quote: reactionLine(score, cut),
-      ...writePost(reactionTo(score, cut), cut),
+      ...words,
     }
+    if (c.beard) Object.assign(post, { beard: packBeard(c.beard), nicks: c.nicks, dead })
     this.posts = [...this.posts, post].slice(-KEEP_POSTS)
     c.state = 'react'
-    c.left = REACT
+    c.left = dead ? HAUNT : REACT
     this.tellAll({ t: 'result', id: c.id, post, paid, change })
     this.save()
   }
@@ -302,4 +327,31 @@ export class Room {
     }
     if (changed) this.share()
   }
+}
+
+const beardOf = (c) => ({ t: 'shave', id: c.id, left: packBeard(c.beard), nicks: c.nicks })
+
+/** Finds a man whose hair does not hang in front of his beard. */
+function seedOfBeard() {
+  for (;;) {
+    const seed = newSeed()
+    // A few strands are enough to find out who this is.
+    const { woman, kind } = makeLook(seed, 8)
+    if (!woman && (kind === 'short' || kind === 'afro')) return seed
+  }
+}
+
+function judgeCut({ look, style, target, lengths }) {
+  const initial = look.strands.map((s) => s.length)
+  const score = scoreCut(initial, target, lengths)
+  const cut = nameCut(style, score, look.strands.map((s) => s.root), initial, lengths)
+  return { score, cut, quote: reactionLine(score, cut), ...writePost(reactionTo(score, cut), cut) }
+}
+
+function judgeShave({ beard, nicks }) {
+  const dead = nicks.some((n) => n.deep)
+  const score = scoreShave(beard, nicks)
+  const cut = nameShave(score, beard, nicks)
+  const reaction = dead ? 'dead' : reactionTo(score, cut)
+  return { score, cut, dead, quote: shaveLine(reaction, nicks.length), ...writeShavePost(reaction, nicks.length) }
 }

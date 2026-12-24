@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { COLLAR, NECK, TILT } from './beard.js'
 import { Hair } from './hair.js'
 import { HEAD } from './hairPaths.js'
 import { stitches } from './salon.js'
 import { CLAY, FELT, KNIT, material, repeatUV } from './textures.js'
+import { Whiskers } from './whiskers.js'
 
 const sphere = new THREE.SphereGeometry(1, 28, 20)
 
@@ -75,6 +77,9 @@ const G = {
   collar: repeatUV(new THREE.TorusGeometry(0.075, 0.022, 10, 28), 8, 1).rotateX(Math.PI / 2),
   waist: repeatUV(new THREE.TorusGeometry(0.152, 0.026, 8, 30), 12, 1).rotateX(Math.PI / 2),
   neck: new THREE.CylinderGeometry(0.052, 0.06, 0.16, 16),
+  // Somebody who is having a shave needs more neck than that.
+  throat: new THREE.CylinderGeometry(NECK, NECK * 1.04, 0.36, 28),
+  tail: new THREE.ConeGeometry(0.17, 0.75, 24, 4).rotateX(Math.PI).translate(0, -0.3, 0),
   skirt: repeatUV(new THREE.CylinderGeometry(0.16, 0.3, 0.34, 40, 6, true), 14, 4),
   shoe: repeatUV(new THREE.SphereGeometry(1, 20, 16), 3, 2),
   head: headShape(),
@@ -99,6 +104,8 @@ const M = {
   tongue: material(CLAY, '#d86a72', { roughness: 0.5, bump: 0.4 }),
   gold: new THREE.MeshStandardMaterial({ color: '#d9a13c', roughness: 0.3, metalness: 0.8 }),
   cape: knit('#d22c52', { side: THREE.DoubleSide }),
+  bib: knit('#f6f1e4', { side: THREE.DoubleSide }),
+  ghost: new THREE.MeshStandardMaterial({ color: '#e4f6ff', emissive: '#8fc9e6', emissiveIntensity: 0.35, roughness: 0.9, transparent: true, opacity: 0.55 }),
   thread: new THREE.MeshStandardMaterial({ color: '#fbeccb', roughness: 0.95 }),
 }
 
@@ -134,6 +141,7 @@ const MOODS = {
   sad: { brow: 0.55, lift: 0.01, eye: 0.85, smile: -1, open: 0 },
   angry: { brow: -0.5, lift: -0.012, eye: 0.9, smile: -1, open: 0 },
   horror: { brow: 0.45, lift: 0.035, eye: 1.45, smile: 0, open: 1 },
+  dead: { brow: 0.3, lift: 0.01, eye: 0.8, smile: 0, open: 0.8 },
   ecstatic: { brow: 0.1, lift: 0.025, eye: 1.15, smile: 1.3, open: 0.6 },
 }
 
@@ -141,7 +149,8 @@ const MOODS = {
 const STEP = 1 / 12
 
 export class Person {
-  constructor(look) {
+  /** `shaving` is for a man who has come in with a beard. */
+  constructor(look, { shaving = false } = {}) {
     this.look = look
     this.woman = look.woman
     this.name = look.name
@@ -160,7 +169,11 @@ export class Person {
     this.torso = joint(this.hips, 0, 0)
     const chest = part(G.torso, top, this.torso, 0, 0.26)
     chest.scale.set(1.05, 1, 0.78)
-    part(G.neck, skin, this.torso, 0, 0.56)
+    if (shaving) {
+      part(G.throat, skin, this.torso, 0, 0.64)
+      this.apple = part(sphere, skin, this.torso, 0, 0.665, NECK - 0.004)
+      this.apple.scale.set(0.015, 0.02, 0.013)
+    } else part(G.neck, skin, this.torso, 0, 0.56)
     part(G.collar, top, this.torso, 0, 0.5)
     part(G.waist, top, this.torso, 0, 0.075).scale.set(1.05, 1, 0.8)
 
@@ -196,10 +209,16 @@ export class Person {
     this.buildFace(skin, face, brows)
     this.hair = new Hair(look)
     this.head.add(this.hair.mesh)
-    this.cape = part(G.cape, M.cape, this.torso, 0, 0.59)
+    if (shaving) {
+      this.whiskers = new Whiskers(look)
+      this.head.add(this.whiskers.group)
+    }
+    // Blood shows up better on a white cape.
+    const cape = shaving ? M.bib : M.cape
+    this.cape = part(G.cape, cape, this.torso, 0, 0.59)
     this.cape.receiveShadow = true
-    part(G.collar, M.cape, this.cape, 0, -0.012)
-    part(G.capeHem, M.thread, this.cape)
+    part(G.collar, cape, this.cape, 0, -0.012)
+    part(G.capeHem, shaving ? M.cape : M.thread, this.cape)
     this.cape.visible = false
 
     this.pose = 'stand'
@@ -262,6 +281,34 @@ export class Person {
     this.facing = facing
     this.done = done
     this.pose = this.pose === 'sit' ? 'stand' : this.pose
+  }
+
+  /** Tips the head back for a shave, with foam, or puts it straight again. */
+  layBack(back) {
+    this.head.position.y = back ? 0.59 - COLLAR : 0.8
+    this.head.rotation.x = back ? -TILT : 0
+    if (this.apple) this.apple.position.y = back ? 0.665 : 0.55
+    if (back) this.whiskers.foam = true
+    this.whiskers.layBack(back)
+  }
+
+  /** Jumps, as people do when they are cut. */
+  flinch() {
+    this.jolt = 1
+    this.now()
+  }
+
+  /** Turns somebody into their own ghost. */
+  haunt() {
+    this.ghost = true
+    const keep = new Set([M.white, M.black, M.mouth, M.tongue, M.frame])
+    this.root.traverse((m) => {
+      if (!m.isMesh || m === this.whiskers?.blood) return
+      m.castShadow = false
+      if (!keep.has(m.material)) m.material = M.ghost
+    })
+    for (const { hip } of this.legs) hip.visible = false
+    part(G.tail, M.ghost, this.hips).castShadow = false
   }
 
   headPosition(out) {
@@ -356,18 +403,25 @@ export class Person {
     if (this.skirt) this.skirt.scale.y = this.pose === 'sit' ? 0.4 : 1
     const bob = moving ? Math.abs(Math.sin(this.phase)) * 0.035 : 0
     const hop = this.hop ? Math.abs(Math.sin(this.time * 8)) * this.hop : 0
-    this.hips.position.y = j.height + bob + hop
+    const float = this.ghost ? 0.22 + Math.sin(this.time * 2.4) * 0.06 : 0
+    this.hips.position.y = j.height + bob + hop + float
+    this.jolt = Math.max(0, (this.jolt ?? 0) - dt * 3)
+    this.head.rotation.z = Math.sin(this.jolt * 20) * this.jolt * 0.16
+    const slump = this.mood === 'dead' ? 0.42 : 0
+    this.torso.rotation.z += (slump - this.torso.rotation.z) * ease
+    if (this.whiskers?.running) this.whiskers.bleed(dt)
     this.torso.rotation.x = moving ? this.speed * 0.035 : 0
     this.torso.scale.y = 1 + Math.sin(this.time * 2) * 0.004
 
     this.blinkAt -= dt
     if (this.blinkAt < -0.13) this.blinkAt = 1.5 + Math.random() * 4
-    this.applyFace(this.blinkAt < 0 ? 0.1 : 1)
+    this.applyFace(this.blinkAt < 0 || this.mood === 'dead' ? 0.1 : 1)
   }
 
   dispose() {
     this.root.removeFromParent()
     this.hair.dispose()
+    this.whiskers?.dispose()
     this.owned.forEach((m) => m.dispose())
   }
 }

@@ -27,7 +27,7 @@ export function updateHud({ rep, money: total }) {
   $('#money').textContent = money(total)
 }
 
-export function showResult(cut, stars, change, paid) {
+export function showResult(cut, stars, change, paid, dead) {
   const el = $('#result')
   const line = (text, tone) => {
     const p = document.createElement('p')
@@ -40,7 +40,7 @@ export function showResult(cut, stars, change, paid) {
   el.replaceChildren(
     name,
     stars,
-    paid ? line(`+${money(paid)}`, 'up') : line('Ran off without paying', 'down'),
+    paid ? line(`+${money(paid)}`, 'up') : line(dead ? 'Died without paying' : 'Ran off without paying', 'down'),
     line(`Reputation ${signed(change)}`, change >= 0 ? 'up' : 'down'),
   )
   el.hidden = false

@@ -121,7 +121,7 @@ function card(post, studio) {
   verdict.append(starRow(post.score), el('b', '', post.cut))
   if (wanted && wanted !== post.cut) verdict.append(el('span', '', `asked for a ${wanted}`))
 
-  const faces = post.score >= 0.5 ? '❤️😍👏' : post.score >= 0.3 ? '😬👍' : '😂😱💀'
+  const faces = post.dead ? '👻😭🕯️' : post.score >= 0.5 ? '❤️😍👏' : post.score >= 0.3 ? '😬👍' : '😂😱💀'
   card.append(head, el('p', 'caption', post.caption), pair, verdict, el('p', 'likes', `${faces} ${post.likes}`))
   for (const c of post.comments) {
     const line = el('p', c.who === 'Hair Salon of Death' ? 'comment shop' : 'comment')
