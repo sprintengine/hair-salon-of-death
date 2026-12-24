@@ -39,7 +39,11 @@ export class FriendsLink {
     this.hear = hear
     const url = new URL('ws', location.origin + location.pathname)
     url.protocol = url.protocol.replace('http', 'ws')
+    if (this.code) url.searchParams.set('shop', this.code)
     const ws = (this.ws = new WebSocket(url))
+    // Cloudflare cannot tell by itself that somebody has gone.
+    clearInterval(this.beat)
+    this.beat = setInterval(() => this.ask({ t: 'here' }), 20_000)
     ws.onopen = () => {
       const token = this.code && sessionStorage.getItem(`shop-${this.code}`)
       this.ask({ t: 'join', code: this.code, token })
@@ -59,6 +63,7 @@ export class FriendsLink {
       hear(message)
     }
     ws.onclose = () => {
+      clearInterval(this.beat)
       if (this.over) return
       // Phones lose their connection whenever they change network.
       if (this.tries++ >= (this.code ? 20 : 0)) return this.onNo('offline')

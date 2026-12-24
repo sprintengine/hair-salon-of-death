@@ -1,0 +1,10 @@
+{
+  "name": "hair-salon-of-death",
+  "main": "cloudflare.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  "durable_objects": { "bindings": [{ "name": "SHOPS", "class_name": "Shop" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Shop"] }],
+  // Nobody needs to open more than ten new shops in a minute.
+  "ratelimits": [{ "name": "NEW_SHOPS", "namespace_id": "8793", "simple": { "limit": 10, "period": 60 } }]
+}

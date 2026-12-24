@@ -43,6 +43,22 @@ the server's memory. They close for good when the server restarts, or an hour
 after the last person leaves. When you play alone, no server is involved, and
 your shop is saved in your browser.
 
+### On Cloudflare
+
+The game also runs on Cloudflare Workers, with no server to look after:
+
+```
+npm run build
+npx wrangler deploy
+```
+
+`wrangler.jsonc` holds the settings, and `cloudflare.js` does what `server.js`
+does elsewhere. Every shared shop is a Durable Object of its own. It saves its
+money, reputation and posts, but not the day. If everybody leaves for a few
+minutes, or you deploy an update, the shop opens again at 9 o'clock. Somebody who
+does nothing for 20 minutes is asked to leave, so that a forgotten tab costs
+nothing.
+
 While you work on the game, run `npm run dev` beside `npm start`.
 
 ## Controls
@@ -63,6 +79,8 @@ It works with touch as well.
 - `src/room.js` runs the shop: the customers, the day, the money and the
   barbers. It runs in the browser when you play alone, and in `server.js` when
   you play with friends.
+- `src/door.js` lets people into a shared shop. `server.js` and `cloudflare.js`
+  both use it.
 - `src/look.js` makes a whole person from one number, so the server only has to
   send that number and the length of each strand of hair.
 - `src/hairPaths.js` works out how every strand of hair falls.

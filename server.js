@@ -1,9 +1,9 @@
-import { randomBytes, randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer } from 'ws'
+import { Door, makeToken, newCode } from './src/door.js'
 import { Room } from './src/room.js'
 
 // Serves the built game, and runs the shops that friends share.
@@ -35,60 +35,36 @@ const web = createServer(async (req, res) => {
 })
 
 const rooms = new Map()
-// There are no vowels, so a code never spells anything.
-const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'
 function newRoom() {
-  if (rooms.size >= ROOMS) return null
+  if (rooms.size >= ROOMS) return 'busy'
   let code
-  do code = Array.from({ length: 6 }, () => LETTERS[randomInt(LETTERS.length)]).join('')
+  do code = newCode()
   while (rooms.has(code))
-  const room = new Room({ code, makeToken: () => randomBytes(12).toString('hex') })
+  const room = new Room({ code, makeToken })
   rooms.set(code, room)
   return room
 }
 
 const sockets = new WebSocketServer({ server: web, path: '/ws', maxPayload: 4096 })
 sockets.on('connection', (ws) => {
-  let room = null
-  let token = null
   let alive = true
-  let heard = 0
-  const send = (text) => ws.readyState === ws.OPEN && ws.send(text)
-  const refuse = (why) => {
-    send(JSON.stringify({ t: 'no', why }))
-    ws.close()
-  }
+  const door = new Door({
+    send: (text) => ws.readyState === ws.OPEN && ws.send(text),
+    close: () => ws.close(),
+    find: (code) => (code ? (rooms.get(code) ?? 'gone') : newRoom()),
+  })
   const beat = setInterval(() => {
     if (!alive) return ws.terminate()
     alive = false
     ws.ping()
   }, 10_000)
-  const calm = setInterval(() => (heard = 0), 1000)
   ws.on('pong', () => (alive = true))
   ws.on('error', () => ws.terminate())
   ws.on('close', () => {
     clearInterval(beat)
-    clearInterval(calm)
-    room?.lost(token, send)
+    door.lost()
   })
-  ws.on('message', (data) => {
-    // The game sends about 20 messages a second at most.
-    if (++heard > 80) return ws.terminate()
-    let ask
-    try {
-      ask = JSON.parse(String(data))
-    } catch {
-      return
-    }
-    if (room) return room.hear(token, ask)
-    if (ask?.t !== 'join') return
-    if (ask.code && typeof ask.code !== 'string') return
-    const to = ask.code ? rooms.get(ask.code.toUpperCase()) : newRoom()
-    if (!to) return refuse(ask.code ? 'gone' : 'busy')
-    token = to.join(send, typeof ask.token === 'string' ? ask.token : null)
-    if (!token) return refuse('full')
-    room = to
-  })
+  ws.on('message', (data) => door.hear(String(data)))
 })
 
 let last = performance.now()
