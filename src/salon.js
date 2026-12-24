@@ -11,10 +11,17 @@ const DUSK = new THREE.Color('#ff8f45')
 const SKY = new THREE.Color('#bfdfe6')
 const SUNSET = new THREE.Color('#f3a77c')
 
-const boards = (color) => material(BOARDS, color, { roughness: 0.78 })
-const wood = (color) => material(WOOD, color, { roughness: 0.7 })
-const felt = (color) => material(FELT, color, { roughness: 1, bump: 0.8 })
-const clay = (color, rest) => material(CLAY, color, { roughness: 0.7, bump: 0.6, ...rest })
+// The same paint is mixed once, so that everything in it can be drawn together.
+const paints = new Map()
+const paint = (texture, color, rest) => {
+  const key = [texture.map.id, color, JSON.stringify(rest)].join()
+  if (!paints.has(key)) paints.set(key, material(texture, color, rest))
+  return paints.get(key)
+}
+const boards = (color) => paint(BOARDS, color, { roughness: 0.78 })
+const wood = (color) => paint(WOOD, color, { roughness: 0.7 })
+const felt = (color) => paint(FELT, color, { roughness: 1, bump: 0.8 })
+const clay = (color, rest) => paint(CLAY, color, { roughness: 0.7, bump: 0.6, ...rest })
 const brass = new THREE.MeshStandardMaterial({ color: '#c8923c', metalness: 0.85, roughness: 0.34 })
 const thread = new THREE.MeshStandardMaterial({ color: '#fbeccb', roughness: 0.95 })
 
@@ -50,6 +57,32 @@ export function stitches(points, { gap = 0.055, thick = 0.006, closed = true } =
     parts.push(new THREE.CapsuleGeometry(thick, gap * 0.48, 2, 5).applyQuaternion(turn).translate(at.x, at.y, at.z))
   }
   return new THREE.Mesh(mergeGeometries(parts), thread)
+}
+
+/** Joins everything in `group` that has the same material into one shape. */
+function join(group) {
+  group.updateMatrixWorld(true)
+  const back = group.matrixWorld.clone().invert()
+  const sets = new Map()
+  group.traverse((m) => {
+    if (!m.isMesh) return
+    const key = `${m.material.uuid}${m.castShadow}`
+    if (!sets.has(key)) sets.set(key, [])
+    sets.get(key).push(m)
+  })
+  for (const meshes of sets.values()) {
+    const parts = meshes.map((m) => {
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
+      for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name)
+      return g.applyMatrix4(back.clone().multiply(m.matrixWorld))
+    })
+    const one = new THREE.Mesh(mergeGeometries(parts), meshes[0].material)
+    one.castShadow = meshes[0].castShadow
+    one.receiveShadow = true
+    for (const m of meshes) m.removeFromParent()
+    group.add(one)
+  }
+  return group
 }
 
 /** Stitches around the edge of a flat rectangle that faces +z. */
@@ -134,11 +167,15 @@ function lampOn(scene, x, y, z, rotation) {
   return light
 }
 
-export function buildSalon(scene) {
-  scene.background = SKY.clone()
-  scene.fog = new THREE.Fog(SKY.clone(), 24, 62)
+export function buildSalon(world) {
+  // Things that never move go into `scene`, and are joined together at the end.
+  const scene = new THREE.Group()
+  world.add(scene)
+
+  world.background = SKY.clone()
+  world.fog = new THREE.Fog(SKY.clone(), 24, 62)
   const sky = new THREE.HemisphereLight('#fff1de', '#b98a6c', 1.15)
-  scene.add(sky)
+  world.add(sky)
   const sun = new THREE.DirectionalLight(NOON.clone(), 4.2)
   sun.position.set(-8.5, 9.2, 15)
   sun.target.position.set(0, 0, 1)
@@ -147,11 +184,11 @@ export function buildSalon(scene) {
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 9, bottom: -9, near: 1, far: 40 })
   sun.shadow.normalBias = 0.035
   sun.shadow.radius = 3.5
-  scene.add(sun, sun.target)
+  world.add(sun, sun.target)
   // This light belongs to the barber's chair, so the hair is always readable.
   const lamp = new THREE.PointLight('#ffe6c4', 7.5, 7)
   lamp.position.set(CHAIRS[0].x - 0.6, 2.6, CHAIRS[0].z - 1.4)
-  scene.add(lamp)
+  world.add(lamp)
 
   const pink = boards('#f3a9b4')
   const teal = boards('#268480')
@@ -194,7 +231,7 @@ export function buildSalon(scene) {
   const glass = new THREE.MeshStandardMaterial({ color: '#dff6ff', transparent: true, opacity: 0.07, roughness: 0.05, depthWrite: false })
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(6.9, 2.1), glass)
   pane.position.set(-1.5, 1.75, front)
-  scene.add(pane)
+  world.add(pane)
   const lettering = new THREE.Mesh(
     new THREE.PlaneGeometry(3.1, 0.62),
     new THREE.MeshBasicMaterial({
@@ -205,11 +242,11 @@ export function buildSalon(scene) {
     }),
   )
   lettering.position.set(0.2, 1.05, front + 0.03)
-  scene.add(lettering)
+  world.add(lettering)
 
   const door = new THREE.Group()
   door.position.set(2.1, 0, front)
-  scene.add(door)
+  world.add(door)
   block(door, red, 0.14, 2.7, 0.08, 0.07, 1.35, 0)
   block(door, red, 0.14, 2.7, 0.08, 1.38, 1.35, 0)
   block(door, red, 1.4, 0.15, 0.08, 0.72, 2.62, 0)
@@ -253,7 +290,7 @@ export function buildSalon(scene) {
   spiral.wrapS = spiral.wrapT = THREE.RepeatWrapping
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1, 24), new THREE.MeshStandardMaterial({ map: spiral, roughness: 0.4 }))
   pole.position.set(4.35, 1.8, front + 0.3)
-  scene.add(pole)
+  world.add(pole)
   for (const [y, s] of [[1.25, -1], [2.35, 1]]) {
     lathe(scene, brass, [[0, 0.16 * s], [0.06, 0.15 * s], [0.08, 0.09 * s], [0.17, 0.05 * s], [0.17, -0.05 * s], [0, -0.06 * s]], 4.35, y, front + 0.3).material.side = THREE.DoubleSide
   }
@@ -307,12 +344,18 @@ export function buildSalon(scene) {
     scene.add(l)
   }
 
-  const chairs = CHAIRS.map((at) => makeChair(scene, at, cream))
+  const chairs = CHAIRS.map((at) => makeChair(world, at, cream))
 
-  buildStreet(scene, front)
-  const cars = [0, 1, 2].map((i) => makeCar(scene, i))
+  // The far side of the street is hidden when the camera stands back there.
+  const across = new THREE.Group()
+  buildStreet(scene, across, front)
+  join(scene)
+  world.add(join(across))
+  join(door)
+  const cars = [0, 1, 2].map((i) => makeCar(world, i))
 
   return {
+    across,
     chairs,
     lamp,
     atDoor: (p) => Math.abs(p.x - DOOR_X) < 0.7 && Math.abs(p.z - front) < 1.25,
@@ -322,8 +365,8 @@ export function buildSalon(scene) {
       sun.intensity = 4.2 - evening * 1.4
       sky.intensity = 1.15 - evening * 0.3
       for (const l of lamps) l.intensity = 5.5 + evening * 5
-      scene.background.lerpColors(SKY, SUNSET, evening)
-      scene.fog.color.copy(scene.background)
+      world.background.lerpColors(SKY, SUNSET, evening)
+      world.fog.color.copy(world.background)
       door.rotation.y += ((doorOpen ? 1.45 : 0) - door.rotation.y) * Math.min(1, dt * 9)
       spiral.offset.y -= dt * 0.35
       cars.forEach((c) => {
@@ -364,7 +407,7 @@ function makeChair(scene, at, cream) {
   chair.rotation.y = Math.PI
   scene.add(chair)
   const red = felt('#d3304f')
-  lathe(chair, cream, [[0, 0], [0.4, 0], [0.42, 0.03], [0.4, 0.07], [0.15, 0.1], [0.09, 0.14], [0, 0.14]], 0, 0, 0)
+  lathe(chair, clay('#f3e3c4'), [[0, 0], [0.4, 0], [0.42, 0.03], [0.4, 0.07], [0.15, 0.1], [0.09, 0.14], [0, 0.14]], 0, 0, 0)
   lathe(chair, brass, [[0, 0], [0.11, 0], [0.11, 0.04], [0.075, 0.06], [0.075, 0.3], [0.13, 0.34], [0.13, 0.38], [0, 0.38]], 0, 0.12, 0)
   block(chair, red, 0.64, 0.17, 0.62, 0, 0.55, 0.05, { round: 0.07, size: 0.5 })
   hem(chair, 0.54, 0.52, 0, 0.638, 0.05, -Math.PI / 2)
@@ -382,15 +425,15 @@ function makeChair(scene, at, cream) {
   }
   block(chair, cream, 0.46, 0.05, 0.26, 0, 0.18, 0.62)
   block(chair, brass, 0.08, 0.05, 0.36, 0, 0.24, 0.4).rotation.x = 0.3
-  return chair
+  return join(chair)
 }
 
-function buildStreet(scene, front) {
+function buildStreet(scene, across, front) {
   const flat = { shadow: false }
   const paving = material(PLASTER, '#e2cfae')
   block(scene, paving, 70, 0.1, 4, 0, -0.06, 6.1, flat)
   block(scene, material(PLASTER, '#6b6269'), 70, 0.1, 7, 0, -0.14, 11.6, flat)
-  block(scene, paving, 70, 0.1, 3, 0, -0.06, 16.6, flat)
+  block(scene, paving, 70, 0.1, 15, 0, -0.06, 22.6, flat)
   const line = felt('#fbeccb')
   for (let x = -30; x <= 30; x += 3) block(scene, line, 1.4, 0.02, 0.12, x, -0.08, 11.6, flat)
   const slab = material(PLASTER, '#cdb891')
@@ -399,8 +442,8 @@ function buildStreet(scene, front) {
   const colors = ['#e7a544', '#7fb2bd', '#dd7d68', '#a7bf78', '#b79ad0', '#ecc468', '#6fa892']
   const cream = wood('#f6e6c6')
   const pane = new THREE.MeshStandardMaterial({ color: '#4a6274', roughness: 0.25 })
-  const frames = []
-  const panes = []
+  let frames = []
+  let panes = []
   const windowAt = (x, y, z, face, w = 1, h = 1.3) => {
     frames.push(new RoundedBoxGeometry(w + 0.22, h + 0.22, 0.1, 2, 0.03).translate(x, y, z))
     frames.push(new RoundedBoxGeometry(w + 0.36, 0.1, 0.24, 2, 0.03).translate(x, y - h / 2 - 0.12, z + face * 0.06))
@@ -408,28 +451,32 @@ function buildStreet(scene, front) {
     frames.push(new THREE.BoxGeometry(0.06, h, 0.05).translate(x, y, z + face * 0.06))
     frames.push(new THREE.BoxGeometry(w, 0.06, 0.05).translate(x, y + 0.1, z + face * 0.06))
   }
+  const putUp = (group) => {
+    for (const [parts, mat] of [[frames, cream], [panes, pane]]) {
+      const m = new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), mat)
+      m.receiveShadow = true
+      group.add(m)
+    }
+    frames = []
+    panes = []
+  }
   for (let i = 0; i < 9; i++) {
     const x = (i - 4) * 6.2
     const h = 5.5 + ((i * 37) % 5)
-    block(scene, material(PLASTER, colors[i % colors.length]), 6.1, h, 4, x, h / 2, 20, { shadow: false, round: 0.12, size: 2.5 })
-    block(scene, cream, 6.3, 0.25, 0.4, x, h - 0.1, 17.95, flat)
+    block(across, material(PLASTER, colors[i % colors.length]), 6.1, h, 4, x, h / 2, 20, { shadow: false, round: 0.12, size: 2.5 })
+    block(across, cream, 6.3, 0.25, 0.4, x, h - 0.1, 17.95, flat)
     for (let floor = 0; floor < Math.floor(h / 2.4); floor++) {
       for (const dx of [-1.8, 0, 1.8]) windowAt(x + dx, 1.5 + floor * 2.3, 17.98, -1)
     }
   }
+  putUp(across)
   // The shops on either side.
   for (const [x, color, h] of [[-9.3, '#7fb2bd', 5.6], [9.3, '#ecc468', 6.4], [-17.4, '#b79ad0', 7], [17.4, '#dd7d68', 5.4]]) {
     block(scene, material(PLASTER, color), 7.9, h, 8, x, h / 2, 0, { shadow: false, round: 0.12, size: 2.5 })
     for (const dx of [-2.1, 0, 2.1]) windowAt(x + dx, 4, front - 0.05, 1, 1.2, 1.3)
     windowAt(x, 1.5, front - 0.05, 1, 5.4, 1.7)
   }
-  const merged = (parts, mat) => {
-    const m = new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), mat)
-    m.receiveShadow = true
-    scene.add(m)
-  }
-  merged(frames, cream)
-  merged(panes, pane)
+  putUp(scene)
 
   const trunk = wood('#8a5636')
   const leaves = felt('#6ba03f')
@@ -442,22 +489,22 @@ function buildStreet(scene, front) {
   }
   crown.computeVertexNormals()
   for (const x of [-12, -4.4, 3.6, 8.6, 14]) {
-    lathe(scene, trunk, [[0.16, 0], [0.11, 0.5], [0.09, 2.2]], x, 0, 15.6)
+    lathe(across, trunk, [[0.16, 0], [0.11, 0.5], [0.09, 2.2]], x, 0, 15.6)
     const tree = new THREE.Mesh(crown, leaves)
     tree.position.set(x, 2.8, 15.6)
     tree.rotation.y = x
     tree.castShadow = tree.receiveShadow = true
-    scene.add(tree)
+    across.add(tree)
   }
 }
 
 function makeCar(scene, i) {
   const car = new THREE.Group()
   const forward = i % 2 ? 1 : -1
-  const paint = clay(['#d94a4a', '#3564c0', '#ecb93f'][i], { roughness: 0.45 })
+  const body = clay(['#d94a4a', '#3564c0', '#ecb93f'][i], { roughness: 0.45 })
   const big = { round: 0.2, size: 1.4 }
-  block(car, paint, 3.4, 0.62, 1.5, 0, 0.56, 0, big)
-  block(car, paint, 1.95, 0.72, 1.36, -0.15 * forward, 1.05, 0, big)
+  block(car, body, 3.4, 0.62, 1.5, 0, 0.56, 0, big)
+  block(car, body, 1.95, 0.72, 1.36, -0.15 * forward, 1.05, 0, big)
   const pane = new THREE.MeshStandardMaterial({ color: '#3c4c58', roughness: 0.2 })
   for (const x of [-0.42, 0.42]) block(car, pane, 0.72, 0.36, 1.4, x - 0.15 * forward, 1.13, 0, { round: 0.06 })
   block(car, pane, 1.99, 0.34, 1.1, -0.15 * forward, 1.13, 0, { round: 0.06 })
@@ -473,6 +520,7 @@ function makeCar(scene, i) {
       car.add(w, hub)
     }
   }
+  join(car)
   car.position.set(-20 + i * 17, -0.05, forward > 0 ? 9.9 : 13.3)
   car.userData.speed = forward * (4.5 + i)
   scene.add(car)

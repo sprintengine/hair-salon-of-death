@@ -21,10 +21,8 @@ const depthCode = /* glsl */ `
 export class Lens {
   constructor(renderer) {
     this.renderer = renderer
-    this.focus = 4
-    this.blur = 1
-    /** 2 has everything, 1 has no corner shadows, and 0 has no lens at all. */
-    this.quality = 2
+    this.focus = 9
+    this.blur = 0.5
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })
     this.target.depthTexture = new THREE.DepthTexture(4, 4)
     this.corners = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false })
@@ -81,7 +79,7 @@ export class Lens {
           ${depthCode}
           float spread(float d) { return clamp(abs(d - focus) / d - 0.1, 0.0, 1.0) * blur * 0.0125 * size; }
           vec3 seen(vec2 uv) {
-            vec3 c = min(texture2D(tColor, uv).rgb, vec3(6.0));
+            vec3 c = min(texture2D(tColor, uv).rgb, vec3(3.5));
             float shade = 0.0;
             for (int i = 0; i < 4; i++) shade += texture2D(tCorners, uv + vec2(i < 2 ? -1.0 : 1.0, i == 0 || i == 2 ? -1.0 : 1.0) * pixel * 1.5).r;
             return c * mix(vec3(1.0), mix(vec3(0.34, 0.2, 0.2), vec3(1.0), shade * 0.25), withCorners);
@@ -115,6 +113,12 @@ export class Lens {
           }`,
       }),
     )
+  }
+
+  /** 2 has everything, 1 has no corner shadows, and 0 has no lens at all. */
+  setQuality(quality) {
+    this.quality = quality
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.3, 1.75][quality]))
   }
 
   resize(width, height) {
