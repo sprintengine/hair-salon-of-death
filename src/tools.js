@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { YARN } from './textures.js'
+import { CLAY, YARN, material } from './textures.js'
 
 const metal = new THREE.MeshStandardMaterial({ color: '#dfe6ea', metalness: 0.55, roughness: 0.25 })
-const grip = new THREE.MeshStandardMaterial({ color: '#ffb52e', roughness: 0.5 })
-const body = new THREE.MeshStandardMaterial({ color: '#2b2f45', roughness: 0.4 })
+const grip = material(CLAY, '#f0a22e', { roughness: 0.6, bump: 0.5 })
+const body = material(CLAY, '#2f3654', { roughness: 0.5, bump: 0.5 })
 
 const add = (parent, geometry, material, x, y, z = 0) => {
   const m = new THREE.Mesh(geometry, material)

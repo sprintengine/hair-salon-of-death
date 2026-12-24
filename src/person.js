@@ -251,6 +251,8 @@ export class Person {
       frames.forEach((f) => f.scale.set(1.15, 1.15, 1))
       part(G.brow, M.frame, h, 0, 0.018, 0.198).scale.set(0.45, 0.5, 0.5)
     }
+    // The head and the ears are enough for a good shadow.
+    h.traverse((m) => m.isMesh && m.geometry !== G.head && (m.castShadow = false))
   }
 
   /** Walks through `points`, then turns to `facing` and calls `done`. */
@@ -272,7 +274,8 @@ export class Person {
       eye.scale.set(f.eye, f.eye * blink, 1)
       pupil.scale.set(0.017 / f.eye, 0.021 / f.eye, 0.009)
       brow.rotation.z = -side * f.brow
-      brow.position.y = 0.08 + f.lift
+      const y = 0.08 + f.lift
+      brow.position.set(side * 0.066, y, HEAD.z * Math.sqrt(1 - (y / HEAD.y) ** 2 - 0.1) + 0.012)
     })
     const s = Math.abs(f.smile)
     this.lips.visible = f.open < 0.3
