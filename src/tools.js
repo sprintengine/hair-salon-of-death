@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { YARN } from './textures.js'
 
 const metal = new THREE.MeshStandardMaterial({ color: '#dfe6ea', metalness: 0.55, roughness: 0.25 })
 const grip = new THREE.MeshStandardMaterial({ color: '#ffb52e', roughness: 0.5 })
@@ -75,8 +76,8 @@ const MAX = 2600
 export class Clippings {
   constructor(scene) {
     this.mesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.02, 0.075, 0.02),
-      new THREE.MeshStandardMaterial({ roughness: 0.8 }),
+      new THREE.CapsuleGeometry(0.0145, 0.052, 3, 7),
+      new THREE.MeshStandardMaterial({ ...YARN, roughness: 0.95 }),
       MAX,
     )
     this.mesh.count = 0

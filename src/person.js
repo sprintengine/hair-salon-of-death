@@ -1,53 +1,111 @@
 import * as THREE from 'three'
 import { Hair } from './hair.js'
 import { HEAD } from './hairPaths.js'
+import { stitches } from './salon.js'
+import { CLAY, FELT, KNIT, material, repeatUV } from './textures.js'
 
-const sphere = new THREE.SphereGeometry(1, 24, 18)
-const limb = (r, h) => {
-  const g = new THREE.CapsuleGeometry(r, h - r, 4, 10)
+const sphere = new THREE.SphereGeometry(1, 28, 20)
+
+/** A knitted tube with round ends. */
+const limb = (r, h, wide = 1) => {
+  const g = repeatUV(new THREE.CapsuleGeometry(r, h - r, 6, 18), Math.round((r * 6.28) / 0.105), (h + r) / 0.1)
+  g.scale(wide, 1, 1)
   g.translate(0, -h / 2, 0)
   return g
 }
-const G = {
-  thigh: limb(0.075, 0.4),
-  shin: limb(0.06, 0.4),
-  upperArm: limb(0.05, 0.27),
-  foreArm: limb(0.043, 0.25),
-  torso: new THREE.CapsuleGeometry(0.17, 0.26, 6, 16),
-  neck: new THREE.CylinderGeometry(0.055, 0.065, 0.16, 12),
-  skirt: new THREE.CylinderGeometry(0.16, 0.3, 0.34, 18, 1, true),
-  smile: new THREE.TorusGeometry(0.045, 0.009, 8, 16, Math.PI),
-  lens: new THREE.TorusGeometry(0.045, 0.006, 8, 20),
-  brow: new THREE.CapsuleGeometry(0.008, 0.05, 3, 6),
-  lash: new THREE.BoxGeometry(0.075, 0.01, 0.012),
-  cape: new THREE.LatheGeometry(
-    [[0.07, 0], [0.15, -0.04], [0.225, -0.12], [0.255, -0.3], [0.34, -0.6], [0.4, -0.74]].map(
-      ([x, y]) => new THREE.Vector2(x, y),
-    ),
-    28,
-  ),
-}
-G.brow.rotateZ(Math.PI / 2)
-// The cape hangs flat down the back, so that long hair lies on top of it.
-{
-  const p = G.cape.attributes.position
-  for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0) p.setZ(i, p.getZ(i) * 0.6)
-  G.cape.computeVertexNormals()
+
+/** A lump of clay that somebody has pushed into a head by hand. */
+function headShape() {
+  const g = new THREE.SphereGeometry(1, 56, 40)
+  const p = g.attributes.position
+  const colors = new Float32Array(p.count * 3)
+  const blob = (x, y, z, a, b, c, r) => Math.exp(-((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2) / (r * r))
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]
+    const cheeks = blob(x, y, z, 0.55, -0.32, 0.77, 0.3) + blob(x, y, z, -0.55, -0.32, 0.77, 0.3)
+    const chin = blob(x, y, z, 0, -0.86, 0.5, 0.34)
+    const sockets = blob(x, y, z, 0.38, 0.08, 0.92, 0.2) + blob(x, y, z, -0.38, 0.08, 0.92, 0.2)
+    const dents = Math.sin(x * 5 + y * 3) * Math.sin(y * 6 - z * 4) * 0.008
+    const r = 1 + cheeks * 0.045 + chin * 0.05 - sockets * 0.045 + dents - 0.006
+    p.setXYZ(i, x * r * HEAD.x, y * r * HEAD.y, z * r * HEAD.z)
+    colors.set([1, 1 - cheeks * 0.2, 1 - cheeks * 0.17], i * 3)
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  g.computeVertexNormals()
+  return repeatUV(g, 2, 1)
 }
 
-const flat = (color, roughness = 0.75) => new THREE.MeshStandardMaterial({ color, roughness })
+// How wide the cape is at each depth below the neck.
+const CAPE = [[0.07, 0], [0.15, -0.04], [0.225, -0.12], [0.255, -0.3], [0.34, -0.6], [0.4, -0.74]]
+/** It falls in folds, and hangs flat down the back so that long hair lies on top of it. */
+function onCape(radius, y, angle) {
+  const low = Math.max(0, (-y - 0.16) / 0.58)
+  const r = radius * (1 + Math.sin(angle * 9 + Math.sin(angle * 2) * 1.3) * 0.055 * low)
+  const z = Math.cos(angle) * r
+  return new THREE.Vector3(Math.sin(angle) * r, y, z < 0 ? z * 0.6 : z)
+}
+const capeCurve = new THREE.CatmullRomCurve3(CAPE.map(([r, y]) => new THREE.Vector3(r, y, 0)))
+
+function capeShape() {
+  const [around, down] = [96, 28]
+  const g = new THREE.PlaneGeometry(1, 1, around, down)
+  const p = g.attributes.position
+  for (let j = 0; j <= down; j++) {
+    const at = capeCurve.getPointAt(j / down)
+    for (let i = 0; i <= around; i++) {
+      p.setXYZ(j * (around + 1) + i, ...onCape(at.x, at.y, (i / around) * Math.PI * 2 + Math.PI).toArray())
+    }
+  }
+  g.computeVertexNormals()
+  return repeatUV(g, 19, 9)
+}
+
+function capeStitches() {
+  const at = capeCurve.getPointAt(0.955)
+  return stitches(Array.from({ length: 96 }, (_, i) => onCape(at.x + 0.004, at.y, (i / 96) * Math.PI * 2)), { gap: 0.05, thick: 0.0052 }).geometry
+}
+
+const G = {
+  thigh: limb(0.078, 0.4),
+  shin: limb(0.064, 0.4),
+  upperArm: limb(0.054, 0.27),
+  foreArm: limb(0.046, 0.25),
+  cuff: repeatUV(new THREE.TorusGeometry(0.047, 0.014, 8, 20), 6, 1).rotateX(Math.PI / 2),
+  torso: repeatUV(new THREE.CapsuleGeometry(0.17, 0.26, 10, 30), 10, 6),
+  collar: repeatUV(new THREE.TorusGeometry(0.075, 0.022, 10, 28), 8, 1).rotateX(Math.PI / 2),
+  waist: repeatUV(new THREE.TorusGeometry(0.152, 0.026, 8, 30), 12, 1).rotateX(Math.PI / 2),
+  neck: new THREE.CylinderGeometry(0.052, 0.06, 0.16, 16),
+  skirt: repeatUV(new THREE.CylinderGeometry(0.16, 0.3, 0.34, 40, 6, true), 14, 4),
+  shoe: repeatUV(new THREE.SphereGeometry(1, 20, 16), 3, 2),
+  head: headShape(),
+  hand: repeatUV(new THREE.SphereGeometry(1, 18, 14), 1, 1),
+  ear: new THREE.TorusGeometry(0.026, 0.0115, 10, 20),
+  smile: new THREE.TorusGeometry(0.045, 0.0095, 10, 22, Math.PI),
+  lens: new THREE.TorusGeometry(0.047, 0.0065, 10, 26),
+  brow: repeatUV(new THREE.CapsuleGeometry(0.0115, 0.048, 4, 10), 1, 1).rotateZ(Math.PI / 2),
+  lash: new THREE.CapsuleGeometry(0.0042, 0.022, 3, 6),
+  cape: capeShape(),
+  capeHem: capeStitches(),
+}
+
+const knit = (color, rest) => material(KNIT, color, { roughness: 0.97, ...rest })
+const glossy = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 })
 const M = {
-  white: flat('#ffffff', 0.35),
-  black: flat('#17131a', 0.3),
-  mouth: flat('#6e1c28'),
-  gold: new THREE.MeshStandardMaterial({ color: '#f3c44d', roughness: 0.3, metalness: 0.5 }),
-  cape: new THREE.MeshStandardMaterial({ color: '#d92f5d', roughness: 0.7, side: THREE.DoubleSide }),
+  white: glossy('#fdfaf2'),
+  black: glossy('#17131a'),
+  frame: glossy('#201a20'),
+  felt: material(FELT, '#2a2126', { roughness: 1 }),
+  mouth: material(CLAY, '#6e1c28', { roughness: 0.6, bump: 0.4 }),
+  tongue: material(CLAY, '#d86a72', { roughness: 0.5, bump: 0.4 }),
+  gold: new THREE.MeshStandardMaterial({ color: '#d9a13c', roughness: 0.3, metalness: 0.8 }),
+  cape: knit('#d22c52', { side: THREE.DoubleSide }),
+  thread: new THREE.MeshStandardMaterial({ color: '#fbeccb', roughness: 0.95 }),
 }
 
 function part(geometry, material, parent, x = 0, y = 0, z = 0) {
   const mesh = new THREE.Mesh(geometry, material)
   mesh.position.set(x, y, z)
-  mesh.castShadow = true
+  mesh.castShadow = mesh.receiveShadow = true
   parent.add(mesh)
   return mesh
 }
@@ -79,17 +137,22 @@ const MOODS = {
   ecstatic: { brow: 0.1, lift: 0.025, eye: 1.15, smile: 1.3, open: 0.6 },
 }
 
+/** How long a puppet holds still between two moves, in seconds. */
+const STEP = 1 / 12
+
 export class Person {
   constructor(look) {
     this.look = look
     this.woman = look.woman
     this.name = look.name
     this.voice = look.voice
-    const skin = flat(look.skin)
-    const top = flat(look.top)
-    const bottom = flat(look.bottom)
-    const shoes = flat(look.shoes)
-    this.owned = [skin, top, bottom, shoes]
+    const skin = material(CLAY, look.skin, { roughness: 0.62, bump: 0.75 })
+    const face = material(CLAY, look.skin, { roughness: 0.62, bump: 0.75, vertexColors: true })
+    const top = knit(look.top)
+    const bottom = knit(look.bottom)
+    const shoes = material(FELT, look.shoes, { roughness: 1 })
+    const brows = material(FELT, new THREE.Color(look.hair).multiplyScalar(0.45), { roughness: 1 })
+    this.owned = [skin, face, top, bottom, shoes, brows]
 
     this.root = new THREE.Group()
     this.root.scale.setScalar(look.scale)
@@ -98,6 +161,8 @@ export class Person {
     const chest = part(G.torso, top, this.torso, 0, 0.26)
     chest.scale.set(1.05, 1, 0.78)
     part(G.neck, skin, this.torso, 0, 0.56)
+    part(G.collar, top, this.torso, 0, 0.5)
+    part(G.waist, top, this.torso, 0, 0.075).scale.set(1.05, 1, 0.8)
 
     const dressed = look.skirt
     if (dressed) {
@@ -109,25 +174,32 @@ export class Person {
       part(G.thigh, dressed ? skin : bottom, hip)
       const knee = joint(hip, 0, -0.4)
       part(G.shin, dressed ? skin : bottom, knee)
-      const shoe = part(sphere, shoes, knee, 0, -0.4, 0.045)
-      shoe.scale.set(0.068, 0.045, 0.125)
+      part(G.shoe, shoes, knee, 0, -0.395, 0.045).scale.set(0.072, 0.052, 0.125)
+      part(G.cuff, dressed ? shoes : bottom, knee, 0, -0.33).scale.set(1.35, 1, 1.35)
       return { hip, knee, side }
     })
     this.arms = [-1, 1].map((side) => {
       const shoulder = joint(this.torso, side * 0.205, 0.43)
       part(G.upperArm, top, shoulder)
       const elbow = joint(shoulder, 0, -0.27)
-      part(G.foreArm, skin, elbow)
-      part(sphere, skin, elbow, 0, -0.27).scale.setScalar(0.055)
+      part(G.foreArm, top, elbow)
+      part(G.cuff, top, elbow, 0, -0.225)
+      // A mitten of clay, with a thumb.
+      part(G.hand, skin, elbow, 0, -0.285, 0.004).scale.set(0.043, 0.06, 0.052)
+      const thumb = part(G.hand, skin, elbow, -side * 0.026, -0.268, 0.04)
+      thumb.scale.set(0.017, 0.034, 0.018)
+      thumb.rotation.x = -0.7
       return { shoulder, elbow, side }
     })
 
     this.head = joint(this.torso, 0, 0.8)
-    this.buildFace(skin)
+    this.buildFace(skin, face, brows)
     this.hair = new Hair(look)
     this.head.add(this.hair.mesh)
     this.cape = part(G.cape, M.cape, this.torso, 0, 0.59)
     this.cape.receiveShadow = true
+    part(G.collar, M.cape, this.cape, 0, -0.012)
+    part(G.capeHem, M.thread, this.cape)
     this.cape.visible = false
 
     this.pose = 'stand'
@@ -140,34 +212,44 @@ export class Person {
     this.blinkAt = Math.random() * 4
     this.hop = 0
     this.time = 0
+    this.waited = Math.random() * STEP
     this.applyFace()
   }
 
-  buildFace(skin) {
+  buildFace(skin, face, brows) {
     const h = this.head
-    part(sphere, skin, h).scale.set(HEAD.x, HEAD.y, HEAD.z)
+    part(G.head, face, h)
     this.eyes = [-1, 1].map((side) => {
       const eye = joint(h, side * 0.066, 0.012, 0.158)
       part(sphere, M.white, eye).scale.set(0.036, 0.043, 0.024)
       const pupil = part(sphere, M.black, eye, 0, 0, 0.02)
       pupil.scale.set(0.017, 0.021, 0.009)
-      if (this.woman) part(G.lash, M.black, eye, side * 0.006, 0.041, 0.012).rotation.z = side * 0.2
-      const brow = part(G.brow, M.black, h, side * 0.066, 0.08, 0.176)
-      part(sphere, skin, h, side * HEAD.x, -0.01, 0).scale.set(0.024, 0.043, 0.032)
+      if (this.woman) {
+        for (const k of [0, 1, 2]) {
+          const lash = part(G.lash, M.felt, eye, side * (0.012 + k * 0.011), 0.045 - k * 0.007, 0.012)
+          lash.rotation.z = -side * (0.3 + k * 0.35)
+        }
+      }
+      const brow = part(G.brow, brows, h, side * 0.066, 0.08, 0.178)
+      const ear = part(G.ear, skin, h, side * (HEAD.x + 0.008), -0.01, 0)
+      ear.scale.set(1, 1.35, 1.2)
+      ear.rotation.y = side * 0.5
+      part(sphere, skin, h, side * (HEAD.x + 0.002), -0.01, -0.004).scale.set(0.02, 0.032, 0.012)
       if (this.look.earrings) {
         part(sphere, M.gold, h, side * (HEAD.x + 0.008), -0.065, 0).scale.setScalar(0.016)
       }
       return { eye, pupil, brow, side }
     })
-    part(sphere, skin, h, 0, -0.035, 0.192).scale.set(0.022, 0.027, 0.026)
-    const lips = this.woman ? flat(this.look.lips) : M.mouth
+    part(G.hand, skin, h, 0, -0.035, 0.196).scale.set(0.027, 0.03, 0.03)
+    const lips = this.woman ? material(CLAY, this.look.lips, { roughness: 0.45, bump: 0.3 }) : M.mouth
     if (this.woman) this.owned.push(lips)
     this.lips = part(G.smile, lips, h, 0, -0.085, 0.172)
     this.gape = part(sphere, M.mouth, h, 0, -0.1, 0.158)
+    part(sphere, M.tongue, this.gape, 0, -0.42, 0.42).scale.set(0.62, 0.42, 0.62)
     if (this.look.glasses) {
-      const frames = [-1, 1].map((side) => part(G.lens, M.black, h, side * 0.066, 0.012, 0.19))
+      const frames = [-1, 1].map((side) => part(G.lens, M.frame, h, side * 0.066, 0.012, 0.194))
       frames.forEach((f) => f.scale.set(1.15, 1.15, 1))
-      part(G.lash, M.black, h, 0, 0.015, 0.193).scale.set(0.4, 0.8, 0.8)
+      part(G.brow, M.frame, h, 0, 0.018, 0.198).scale.set(0.45, 0.5, 0.5)
     }
   }
 
@@ -201,7 +283,17 @@ export class Person {
     this.gape.scale.set(0.05, 0.02 + 0.055 * f.open, 0.028)
   }
 
-  update(dt) {
+  /** Moves the puppet at once, instead of at the next step. */
+  now() {
+    this.waited = 1
+  }
+
+  /** Puppet films move 12 times a second, so this saves up time until then. */
+  update(passed) {
+    this.waited += passed
+    if (this.waited < STEP && passed < STEP) return
+    const dt = Math.max(passed, this.waited >= 1 ? STEP : this.waited)
+    this.waited = 0
     this.time += dt
     const moving = this.path.length > 0
     if (moving) {

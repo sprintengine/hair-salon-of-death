@@ -130,6 +130,8 @@ function sendAway(c, path, speed) {
   person.hop = 0
   person.cape.visible = false
   person.hair.mesh.castShadow = false
+  person.hair.closeUp(false)
+  person.now()
   person.root.position.y = 0
   person.walk(path, {
     speed,
@@ -230,6 +232,8 @@ function takeChair(c) {
   person.pose = 'sit'
   person.cape.visible = true
   person.hair.mesh.castShadow = true
+  person.hair.closeUp(true)
+  person.now()
   person.root.position.set(at.x, 0.15, at.z)
   const s = stations[c.chair]
   s.spin = s.shown = 0
@@ -242,6 +246,7 @@ function react(c, { post, paid, change }) {
   c.score = post.score
   c.reaction = reaction
   person.cape.visible = false
+  person.now()
   const [x, z] = inFrontOf(c.chair)
   person.root.position.set(x, 0, z)
   person.root.rotation.y = FACING_MIRROR

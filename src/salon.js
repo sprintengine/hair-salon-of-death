@@ -154,8 +154,8 @@ export function buildSalon(scene) {
   scene.add(lamp)
 
   const pink = boards('#f3a9b4')
-  const teal = boards('#1d706c')
-  const tealTrim = wood('#1a625f')
+  const teal = boards('#268480')
+  const tealTrim = wood('#22756f')
   const cream = wood('#f6e6c6')
   const brown = wood('#9a5a36')
   const dark = wood('#3a2a36')
@@ -163,7 +163,7 @@ export function buildSalon(scene) {
   const plain = { shadow: false }
 
   const tiles = new THREE.Mesh(repeatUV(new THREE.PlaneGeometry(10, 8), 8, 6.4), new THREE.MeshStandardMaterial({ ...TILES, roughness: 0.27, envMapIntensity: 1.1 }))
-  tiles.material.normalScale.set(0.55, 0.55)
+  tiles.material.normalScale.set(0.26, 0.26)
   tiles.rotation.x = -Math.PI / 2
   tiles.receiveShadow = true
   scene.add(tiles)
